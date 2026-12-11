@@ -101,7 +101,7 @@ _STRUCTURE_PROMPT = ChatPromptTemplate.from_messages(
         (
             "system",
             "You read OCR text from a receipt and extract its fields. "
-            "Return the merchant name, the transaction date, the ISO 4217 currency code, "
+            "Return the merchant name, the transaction date. "
             "the total amount and the purchased items with their amounts. "
             "The text may contain OCR mistakes; correct obvious ones. "
             "Do not invent items or amounts that are not in the text.",

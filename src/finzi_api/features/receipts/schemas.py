@@ -3,7 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
-from pydantic import BaseModel, Field, PlainSerializer
+from pydantic import BaseModel, PlainSerializer
 
 # Kept as Decimal in Python for exact money math, written as a JSON number
 # (645.0, not "645.00") so it matches the extracted_data format
@@ -49,6 +49,5 @@ class StructuredReceipt(BaseModel):
 
     merchant: str
     transaction_date: date
-    currency: str = Field(min_length=3, max_length=3)  # ISO 4217 code, for example PHP
     total_amount: Money
     items: list[StructuredReceiptItem]
