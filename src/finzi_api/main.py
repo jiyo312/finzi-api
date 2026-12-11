@@ -1,0 +1,23 @@
+import logging
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from finzi_api.config import get_settings
+from finzi_api.core.error_handlers import register_error_handlers
+from finzi_api.features.receipts.route import router as receipts_router
+
+logging.basicConfig(level=logging.INFO)
+
+app = FastAPI(title="Finzi API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+register_error_handlers(app)
+
+app.include_router(receipts_router, prefix="/api/v1")
