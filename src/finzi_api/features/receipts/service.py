@@ -4,16 +4,27 @@ from typing import BinaryIO
 
 from finzi_api.core.errors import (
     BadRequestError,
+    NotFoundError,
     PayloadTooLargeError,
     UnsupportedMediaTypeError,
 )
 
-from .interfaces import IReceiptFileStorage, IReceiptRepository
-from .schemas import ReceiptResponse
+from .interfaces import (
+    IReceiptFileStorage,
+    IReceiptLLM,
+    IReceiptRepository,
+    IReceiptTextExtractor,
+)
+from .schemas import ReceiptDetailResponse, ReceiptExtractionResponse, ReceiptResponse
 
 MAX_RECEIPT_SIZE = 10 * 1024 * 1024  # 10 MB
 
 STATUS_UPLOADED = "uploaded"
+STATUS_EXTRACTED = "extracted"
+STATUS_FAILED = "failed"
+
+# EasyOCR reads images only; PDFs would need converting to images first
+EXTRACTABLE_EXTENSIONS = (".jpg", ".png")
 
 ALLOWED_CONTENT_TYPES = {
     "image/jpeg": ".jpg",
@@ -23,10 +34,20 @@ ALLOWED_CONTENT_TYPES = {
 
 
 class ReceiptService:
-    def __init__(self, file_storage: IReceiptFileStorage, receipt_repository: IReceiptRepository):
-        # Keep the file storage and the database that this service saves receipts through
+    def __init__(
+        self,
+        file_storage: IReceiptFileStorage,
+        receipt_repository: IReceiptRepository,
+        text_extractor: IReceiptTextExtractor | None = None,
+        receipt_llm: IReceiptLLM | None = None,
+    ):
+        # Keep the file storage, the database, the OCR and the LLM this service works through.
+        # The OCR and LLM are optional so that upload and get don't load the OCR model
+        # or need an OpenAI key.
         self._file_storage = file_storage
         self._receipt_repository = receipt_repository
+        self._text_extractor = text_extractor
+        self._receipt_llm = receipt_llm
 
     def upload(self, filename: str, content_type: str, fileobj: BinaryIO) -> ReceiptResponse:
         # Only allow known MIME types, which also gives the file extension (415)
@@ -58,4 +79,49 @@ class ReceiptService:
             filename=filename,
             content_type=content_type,
             size=len(data),
+        )
+
+    def get(self, receipt_id: uuid.UUID) -> ReceiptDetailResponse:
+        # Look the receipt up by id and return 404 when it does not exist
+        receipt = self._receipt_repository.get(receipt_id)
+        if receipt is None:
+            raise NotFoundError("Receipt not found")
+        return receipt
+
+    def extract(self, receipt_id: uuid.UUID) -> ReceiptExtractionResponse:
+        if self._text_extractor is None:
+            raise RuntimeError("ReceiptService was built without a text extractor")
+        if self._receipt_llm is None:
+            raise RuntimeError("ReceiptService was built without a receipt LLM")
+
+        # Find the receipt (404) and allow only image files (415)
+        receipt = self.get(receipt_id)
+        if not receipt.key.lower().endswith(EXTRACTABLE_EXTENSIONS):
+            raise UnsupportedMediaTypeError("Text extraction supports JPG and PNG receipts only")
+
+        # Read the file from storage and run OCR; mark the receipt failed if OCR errors
+        image = self._file_storage.load(receipt.key)
+        try:
+            lines = self._text_extractor.extract(image)
+        except Exception:
+            self._receipt_repository.update_extraction(receipt_id, STATUS_FAILED, None)
+            raise
+
+        # Join the lines into one text and let the LLM read the receipt fields from it;
+        # mark the receipt failed if the LLM errors
+        text = "\n".join(line.text for line in lines)
+        try:
+            structured = self._receipt_llm.structure(text)
+        except Exception:
+            self._receipt_repository.update_extraction(receipt_id, STATUS_FAILED, None)
+            raise
+
+        # Save the structured fields on the receipt record as JSON
+        self._receipt_repository.update_extraction(
+            receipt_id, STATUS_EXTRACTED, structured.model_dump(mode="json")
+        )
+
+        # Return the extraction result
+        return ReceiptExtractionResponse(
+            id=receipt_id, status=STATUS_EXTRACTED, text=text, lines=lines
         )

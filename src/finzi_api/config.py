@@ -21,6 +21,8 @@ class Settings:
     postgres_password: str = field(repr=False)  # keep the password out of logs
     postgres_db: str
     cors_origins: list[str]
+    openai_api_key: str = field(repr=False)  # keep the key out of logs
+    openai_model: str
 
 
 @lru_cache
@@ -37,4 +39,6 @@ def get_settings() -> Settings:
         cors_origins=[
             o for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",") if o
         ],
+        openai_api_key=os.environ.get("OPENAI_API_KEY", ""),
+        openai_model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
     )

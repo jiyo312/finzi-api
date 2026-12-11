@@ -1,0 +1,9 @@
+.venv
+.git
+.env
+.env.*
+.kiro
+.vscode
+**/__pycache__
+*.py[oc]
+.DS_Store

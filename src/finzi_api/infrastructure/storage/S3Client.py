@@ -28,6 +28,13 @@ class S3Client:
         except Exception as exc:  # boto3 raises many error types
             raise BadGatewayError("Failed to store file") from exc
 
+    def download(self, key: str) -> bytes:
+        try:
+            response = self._client.get_object(Bucket=self._bucket, Key=key)
+            return response["Body"].read()
+        except Exception as exc:  # boto3 raises many error types
+            raise BadGatewayError("Failed to read file") from exc
+
 
 @lru_cache
 def get_s3_client() -> S3Client:

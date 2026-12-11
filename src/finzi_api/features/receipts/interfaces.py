@@ -1,5 +1,8 @@
+import uuid
 from abc import ABC, abstractmethod
-from typing import BinaryIO
+from typing import Any, BinaryIO
+
+from .schemas import ExtractedLine, ReceiptDetailResponse, StructuredReceipt
 
 
 class IReceiptFileStorage(ABC):
@@ -23,6 +26,20 @@ class IReceiptFileStorage(ABC):
             AppError: If the file could not be stored.
         """
 
+    @abstractmethod
+    def load(self, key: str) -> bytes:
+        """Read a stored receipt file.
+
+        Args:
+            key: Storage path the file was saved under.
+
+        Returns:
+            The file contents.
+
+        Raises:
+            AppError: If the file could not be read.
+        """
+
 
 class IReceiptRepository(ABC):
     """Contract for persisting receipt records (metadata about uploaded files)."""
@@ -41,4 +58,79 @@ class IReceiptRepository(ABC):
 
         Raises:
             AppError: If the record could not be saved.
+        """
+
+    @abstractmethod
+    def get(self, receipt_id: uuid.UUID) -> ReceiptDetailResponse | None:
+        """Find a receipt record by id.
+
+        Args:
+            receipt_id: Unique id of the receipt.
+
+        Returns:
+            The receipt record, or ``None`` if no receipt has that id.
+
+        Raises:
+            AppError: If the record could not be read.
+        """
+
+    @abstractmethod
+    def update_extraction(
+        self, receipt_id: uuid.UUID, status: str, extracted_data: dict[str, Any] | None
+    ) -> None:
+        """Save the result of a text extraction on a receipt record.
+
+        Args:
+            receipt_id: Unique id of the receipt.
+            status: New processing state, ``extracted`` or ``failed``.
+            extracted_data: The extraction result as JSON, or ``None`` on failure.
+
+        Raises:
+            AppError: If the record could not be updated.
+        """
+
+
+class IReceiptTextExtractor(ABC):
+    """Contract for reading text from a receipt image."""
+
+    @abstractmethod
+    def extract(self, image: bytes) -> list[ExtractedLine]:
+        """Read the text lines from an image.
+
+        Args:
+            image: The image file contents (JPG or PNG).
+
+        Returns:
+            The text lines found, in reading order, with their confidence
+            (0 to 1) and bounding box.
+
+        Raises:
+            AppError: If the image could not be read.
+        """
+
+
+class IReceiptLLM(ABC):
+    """Contract for turning OCR text into structured receipt fields."""
+
+    @abstractmethod
+    def structure(self, text: str) -> StructuredReceipt:
+        """Read the merchant, date, currency, total and items from receipt text.
+
+        Args:
+            text: The OCR text of the receipt, one line per text line,
+                for example ``"GROCERY STORE\\nRice 250.00\\n..."``.
+
+        Returns:
+            The structured receipt, for example::
+
+                {
+                    "merchant": "Grocery Store",
+                    "transaction_date": "2026-12-09",
+                    "currency": "PHP",
+                    "total_amount": 645.00,
+                    "items": [{"name": "Rice", "amount": 250.00}, ...]
+                }
+
+        Raises:
+            AppError: If the text could not be structured.
         """

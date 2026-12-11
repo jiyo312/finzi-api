@@ -32,3 +32,8 @@ class BadGatewayError(AppError):
 class ServiceUnavailableError(AppError):
     status_code = 503
     message = "Service unavailable"
+
+
+class NotFoundError(AppError):
+    status_code = 404
+    message = "Not found"

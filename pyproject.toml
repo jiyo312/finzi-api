@@ -6,12 +6,29 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "boto3>=1.44.22",
+    # EasyOCR needs PyTorch, which has no wheels for Intel Macs on Python 3.14.
+    # Install it only on Linux (the Docker image); see [tool.uv.sources] below.
+    "easyocr>=1.7.2; sys_platform == 'linux'",
+    "torch; sys_platform == 'linux'",
+    "torchvision; sys_platform == 'linux'",
     "fastapi[standard]>=0.166.0",
     "psycopg[binary]>=3",
     "python-multipart>=0.0.34",
     "sqlalchemy>=2",
+    "langchain>=1.6.0",
+    "langchain-openai>=1.8.8",
 ]
 
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
+
+# Use the CPU-only PyTorch build on Linux, which avoids the multi-GB CUDA packages
+[tool.uv.sources]
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+torchvision = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
