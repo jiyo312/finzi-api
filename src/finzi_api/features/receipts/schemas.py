@@ -1,9 +1,12 @@
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Any
 
-from pydantic import BaseModel, PlainSerializer
+from pydantic import BaseModel, Field, PlainSerializer, field_validator
+
+# Receipts dated before this year are treated as misread dates
+MIN_RECEIPT_YEAR = 2000
 
 # Kept as Decimal in Python for exact money math, written as a JSON number
 # (645.0, not "645.00") so it matches the extracted_data format
@@ -46,9 +49,21 @@ class StructuredReceipt(BaseModel):
     """Receipt fields read from the OCR text. Stored as ``receipts.extracted_data``."""
 
     merchant: str
-    transaction_date: date
+    # The description is sent to the LLM as part of the structured output schema
+    transaction_date: date = Field(
+        description="Date printed on the receipt, as YYYY-MM-DD with a four-digit year"
+    )
     total_amount: Money
     items: list[StructuredReceiptItem]
+
+    @field_validator("transaction_date")
+    @classmethod
+    def _check_plausible_date(cls, value: date) -> date:
+        # Catch misread dates such as 0101-01-15 (from 01/15/2025); one extra day
+        # allows for receipts printed in a time zone ahead of the server's
+        if value.year < MIN_RECEIPT_YEAR or value > date.today() + timedelta(days=1):
+            raise ValueError(f"Implausible transaction date: {value.isoformat()}")
+        return value
 
 
 class ReceiptResetResponse(BaseModel):
