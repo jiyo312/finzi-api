@@ -40,6 +40,17 @@ class IReceiptFileStorage(ABC):
             AppError: If the file could not be read.
         """
 
+    @abstractmethod
+    def delete_all(self) -> int:
+        """Delete every stored receipt file.
+
+        Returns:
+            The number of files deleted.
+
+        Raises:
+            AppError: If the files could not be deleted.
+        """
+
 
 class IReceiptRepository(ABC):
     """Contract for persisting receipt records (metadata about uploaded files)."""
@@ -87,6 +98,17 @@ class IReceiptRepository(ABC):
 
         Raises:
             AppError: If the record could not be updated.
+        """
+
+    @abstractmethod
+    def delete_all(self) -> int:
+        """Delete every receipt record, and the transactions that reference them.
+
+        Returns:
+            The number of receipt records deleted.
+
+        Raises:
+            AppError: If the records could not be deleted.
         """
 
 

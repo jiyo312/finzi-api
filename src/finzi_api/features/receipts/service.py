@@ -3,6 +3,7 @@ import uuid
 from typing import BinaryIO
 
 from finzi_api.core.errors import (
+    AppError,
     BadRequestError,
     NotFoundError,
     PayloadTooLargeError,
@@ -15,13 +16,30 @@ from .interfaces import (
     IReceiptRepository,
     IReceiptTextExtractor,
 )
-from .schemas import ReceiptDetailResponse, ReceiptExtractionResponse, ReceiptResponse
+from .schemas import (
+    ReceiptDetailResponse,
+    ReceiptExtractionResponse,
+    ReceiptResetResponse,
+    ReceiptResponse,
+    ReceiptStructureResponse,
+)
 
 MAX_RECEIPT_SIZE = 10 * 1024 * 1024  # 10 MB
 
 STATUS_UPLOADED = "uploaded"
 STATUS_EXTRACTED = "extracted"
+STATUS_STRUCTURED = "structured"
 STATUS_FAILED = "failed"
+
+# Files kept per receipt under receipts/<id>/
+UPLOADED_RECEIPT_NAME = "uploaded_receipt"
+EXTRACTED_TEXT_NAME = "extracted_text.txt"
+STRUCTURED_OUTPUT_NAME = "structured_output.json"
+
+
+def _receipt_key(receipt_id: uuid.UUID | str, name: str) -> str:
+    return f"receipts/{receipt_id}/{name}"
+
 
 # EasyOCR reads images only; PDFs would need converting to images first
 EXTRACTABLE_EXTENSIONS = (".jpg", ".png")
@@ -62,9 +80,9 @@ class ReceiptService:
         if len(data) > MAX_RECEIPT_SIZE:
             raise PayloadTooLargeError("File exceeds the 10 MB limit")
 
-        # Save the file under a new random key: receipts/<uuid><extension>
+        # Save the file under a new random key: receipts/<uuid>/uploaded_receipt<extension>
         receipt_id = str(uuid.uuid4())
-        key = f"receipts/{receipt_id}{extension}"
+        key = _receipt_key(receipt_id, f"{UPLOADED_RECEIPT_NAME}{extension}")
         self._file_storage.save(key, io.BytesIO(data), content_type)
 
         # Record the S3 key in the receipts table; user_id is None until users exist
@@ -81,6 +99,14 @@ class ReceiptService:
             size=len(data),
         )
 
+    def reset(self) -> ReceiptResetResponse:
+        # Delete every receipt file under receipts/ and every receipt row (testing only)
+        deleted_files = self._file_storage.delete_all()
+        deleted_receipts = self._receipt_repository.delete_all()
+        return ReceiptResetResponse(
+            deleted_receipts=deleted_receipts, deleted_files=deleted_files
+        )
+
     def get(self, receipt_id: uuid.UUID) -> ReceiptDetailResponse:
         # Look the receipt up by id and return 404 when it does not exist
         receipt = self._receipt_repository.get(receipt_id)
@@ -91,8 +117,6 @@ class ReceiptService:
     def extract(self, receipt_id: uuid.UUID) -> ReceiptExtractionResponse:
         if self._text_extractor is None:
             raise RuntimeError("ReceiptService was built without a text extractor")
-        if self._receipt_llm is None:
-            raise RuntimeError("ReceiptService was built without a receipt LLM")
 
         # Find the receipt (404) and allow only image files (415)
         receipt = self.get(receipt_id)
@@ -107,21 +131,60 @@ class ReceiptService:
             self._receipt_repository.update_extraction(receipt_id, STATUS_FAILED, None)
             raise
 
-        # Join the lines into one text and let the LLM read the receipt fields from it;
-        # mark the receipt failed if the LLM errors
+        # Join the lines into one text and store it at receipts/<id>/extracted_text.txt
         text = "\n".join(line.text for line in lines)
-        try:
-            structured = self._receipt_llm.structure(text)
-        except Exception:
-            self._receipt_repository.update_extraction(receipt_id, STATUS_FAILED, None)
-            raise
-
-        # Save the structured fields on the receipt record as JSON
-        self._receipt_repository.update_extraction(
-            receipt_id, STATUS_EXTRACTED, structured.model_dump(mode="json")
+        self._file_storage.save(
+            _receipt_key(receipt_id, EXTRACTED_TEXT_NAME),
+            io.BytesIO(text.encode("utf-8")),
+            "text/plain; charset=utf-8",
         )
+
+        # Mark the receipt extracted now that OCR succeeded and the text is stored;
+        # structuring the text is a separate step (see structure)
+        self._receipt_repository.update_extraction(receipt_id, STATUS_EXTRACTED, None)
 
         # Return the extraction result
         return ReceiptExtractionResponse(
             id=receipt_id, status=STATUS_EXTRACTED, text=text, lines=lines
+        )
+
+    def structure(self, receipt_id: uuid.UUID) -> ReceiptStructureResponse:
+        if self._receipt_llm is None:
+            raise RuntimeError("ReceiptService was built without a receipt LLM")
+
+        # Find the receipt (404) and require that its text was extracted first (400)
+        receipt = self.get(receipt_id)
+        if receipt.status not in (STATUS_EXTRACTED, STATUS_STRUCTURED):
+            raise BadRequestError("Extract the receipt text before structuring it")
+
+        # Read the OCR text saved by extract and reject empty text (400)
+        text = self._file_storage.load(
+            _receipt_key(receipt_id, EXTRACTED_TEXT_NAME)
+        ).decode("utf-8")
+        if not text.strip():
+            raise BadRequestError("Receipt text is empty")
+
+        # Let the LLM read the receipt fields from the text. If it errors, return a
+        # "failed" response to the UI and leave the stored receipt "extracted" for a retry
+        try:
+            structured = self._receipt_llm.structure(text)
+        except AppError as exc:
+            return ReceiptStructureResponse(
+                id=receipt_id, status=STATUS_FAILED, data=None, error=str(exc)
+            )
+
+        # Store the structured fields at receipts/<id>/structured_output.json
+        # and on the receipt record as JSON, then mark the receipt "structured"
+        self._file_storage.save(
+            _receipt_key(receipt_id, STRUCTURED_OUTPUT_NAME),
+            io.BytesIO(structured.model_dump_json().encode("utf-8")),
+            "application/json",
+        )
+        self._receipt_repository.update_extraction(
+            receipt_id, STATUS_STRUCTURED, structured.model_dump(mode="json")
+        )
+
+        # Return the structured receipt
+        return ReceiptStructureResponse(
+            id=receipt_id, status=STATUS_STRUCTURED, data=structured
         )

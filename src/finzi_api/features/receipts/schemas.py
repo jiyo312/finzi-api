@@ -51,3 +51,16 @@ class StructuredReceipt(BaseModel):
     transaction_date: date
     total_amount: Money
     items: list[StructuredReceiptItem]
+
+
+class ReceiptResetResponse(BaseModel):
+    deleted_receipts: int
+    deleted_files: int
+
+
+class ReceiptStructureResponse(BaseModel):
+    id: uuid.UUID
+    status: str
+    # None when structuring failed; error then holds the reason
+    data: StructuredReceipt | None = None
+    error: str | None = None

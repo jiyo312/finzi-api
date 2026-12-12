@@ -2,6 +2,7 @@ import uuid
 from typing import Any, BinaryIO
 
 from langchain_core.prompts import ChatPromptTemplate
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,8 @@ from .interfaces import (
     IReceiptRepository,
     IReceiptTextExtractor,
 )
+from finzi_api.features.transactions.models import Transaction, TransactionItem
+
 from .models import Receipt
 from .schemas import ExtractedLine, ReceiptDetailResponse, StructuredReceipt
 
@@ -69,6 +72,19 @@ class PostgresReceiptRepository(IReceiptRepository):
             self._session.rollback()
             raise AppError("Failed to save extracted data") from exc
 
+    def delete_all(self) -> int:
+        try:
+            count = self._session.scalar(select(func.count()).select_from(Receipt)) or 0
+            # Delete children first (items, then transactions), then the receipts
+            self._session.execute(delete(TransactionItem))
+            self._session.execute(delete(Transaction))
+            self._session.execute(delete(Receipt))
+            self._session.commit()
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise AppError("Failed to delete receipt records") from exc
+        return count
+
 
 class S3ReceiptFileStorage(IReceiptFileStorage):
     """Stores receipt files in S3."""
@@ -81,6 +97,9 @@ class S3ReceiptFileStorage(IReceiptFileStorage):
 
     def load(self, key: str) -> bytes:
         return self._client.download(key)
+
+    def delete_all(self) -> int:
+        return self._client.delete_prefix("receipts/")
 
 
 class EasyOcrReceiptTextExtractor(IReceiptTextExtractor):
@@ -101,8 +120,12 @@ _STRUCTURE_PROMPT = ChatPromptTemplate.from_messages(
         (
             "system",
             "You read OCR text from a receipt and extract its fields. "
-            "Return the merchant name, the transaction date. "
+            "Return the merchant name, the transaction date, "
             "the total amount and the purchased items with their amounts. "
+            "Every amount must be a plain number such as 45.93: "
+            "no currency symbol or code (no $, ₱, PHP, USD), "
+            "no thousands separators and no spaces. "
+            "Do not return subtotal, tax, cash, change or payment lines as items. "
             "The text may contain OCR mistakes; correct obvious ones. "
             "Do not invent items or amounts that are not in the text.",
         ),

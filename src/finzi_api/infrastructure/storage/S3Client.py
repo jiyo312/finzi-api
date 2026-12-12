@@ -35,6 +35,23 @@ class S3Client:
         except Exception as exc:  # boto3 raises many error types
             raise BadGatewayError("Failed to read file") from exc
 
+    def delete_prefix(self, prefix: str) -> int:
+        """Delete every object whose key starts with ``prefix``; return how many."""
+        deleted = 0
+        try:
+            paginator = self._client.get_paginator("list_objects_v2")
+            for page in paginator.paginate(Bucket=self._bucket, Prefix=prefix):
+                objects = [{"Key": item["Key"]} for item in page.get("Contents", [])]
+                if not objects:
+                    continue
+                self._client.delete_objects(
+                    Bucket=self._bucket, Delete={"Objects": objects, "Quiet": True}
+                )
+                deleted += len(objects)
+        except Exception as exc:  # boto3 raises many error types
+            raise BadGatewayError("Failed to delete files") from exc
+        return deleted
+
 
 @lru_cache
 def get_s3_client() -> S3Client:

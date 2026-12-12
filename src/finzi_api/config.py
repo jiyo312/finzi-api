@@ -23,6 +23,8 @@ class Settings:
     cors_origins: list[str]
     openai_api_key: str = field(repr=False)  # keep the key out of logs
     openai_model: str
+    # Enables the destructive DELETE /receipts/all endpoint; keep off outside testing
+    allow_data_reset: bool = False
 
 
 @lru_cache
@@ -41,4 +43,5 @@ def get_settings() -> Settings:
         ],
         openai_api_key=os.environ.get("OPENAI_API_KEY", ""),
         openai_model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
+        allow_data_reset=os.environ.get("ALLOW_DATA_RESET", "").lower() in ("1", "true"),
     )

@@ -5,8 +5,19 @@ from fastapi import APIRouter, Depends, UploadFile, status
 
 from finzi_api.core.errors import BadRequestError
 
-from .dependencies import get_receipt_extraction_service, get_receipt_service
-from .schemas import ReceiptDetailResponse, ReceiptExtractionResponse, ReceiptResponse
+from .dependencies import (
+    get_receipt_extraction_service,
+    get_receipt_reset_service,
+    get_receipt_service,
+    get_receipt_structure_service,
+)
+from .schemas import (
+    ReceiptDetailResponse,
+    ReceiptExtractionResponse,
+    ReceiptResetResponse,
+    ReceiptResponse,
+    ReceiptStructureResponse,
+)
 from .service import ReceiptService
 
 router = APIRouter(prefix="/receipts", tags=["receipts"])
@@ -30,6 +41,14 @@ def upload_receipt(
     )
 
 
+@router.delete("/all", response_model=ReceiptResetResponse)
+def reset_receipts(
+    service: Annotated[ReceiptService, Depends(get_receipt_reset_service)],
+) -> ReceiptResetResponse:
+    # Testing only: wipes all receipt rows (and their transactions) and files in S3
+    return service.reset()
+
+
 @router.get("/{receipt_id}", response_model=ReceiptDetailResponse)
 def get_receipt(
     receipt_id: uuid.UUID,
@@ -45,3 +64,12 @@ def extract_receipt_text(
 ) -> ReceiptExtractionResponse:
     # Synchronous: runs OCR in this request (a few seconds per image on CPU)
     return service.extract(receipt_id)
+
+
+@router.post("/{receipt_id}/structure", response_model=ReceiptStructureResponse)
+def structure_receipt_text(
+    receipt_id: uuid.UUID,
+    service: Annotated[ReceiptService, Depends(get_receipt_structure_service)],
+) -> ReceiptStructureResponse:
+    # Sends the OCR text saved by /extract to the LLM and saves the structured fields
+    return service.structure(receipt_id)
