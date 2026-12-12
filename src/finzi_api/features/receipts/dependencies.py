@@ -6,13 +6,15 @@ from sqlalchemy.orm import Session
 from finzi_api.config import get_settings
 from finzi_api.core.errors import NotFoundError
 from finzi_api.infrastructure.database.PostgresClient import get_session
-from finzi_api.infrastructure.llm.OpenAIClient import get_openai_client
-from finzi_api.infrastructure.ocr.EasyOcrClient import get_easyocr_client
+from finzi_api.infrastructure.llm.OpenAIClient import (
+    get_openai_client,
+    get_openai_ocr_client,
+)
 from finzi_api.infrastructure.storage.S3Client import get_s3_client
 
 from .implementation import (
-    EasyOcrReceiptTextExtractor,
     OpenAIReceiptStructureOutput,
+    OpenAIReceiptTextExtractor,
     PostgresReceiptRepository,
     S3ReceiptFileStorage,
 )
@@ -35,9 +37,9 @@ def get_postgres_receipt_repository(
     return PostgresReceiptRepository(session)
 
 
-def get_easyocr_text_extractor() -> IReceiptTextExtractor:
-    # The OCR model is loaded on the first call, then reused (see get_easyocr_client)
-    return EasyOcrReceiptTextExtractor(get_easyocr_client())
+def get_openai_text_extractor() -> IReceiptTextExtractor:
+    # Reads receipt images with the OpenAI vision model set in OPENAI_OCR_MODEL
+    return OpenAIReceiptTextExtractor(get_openai_ocr_client())
 
 
 def get_openai_receipt_llm() -> IReceiptLLM:
@@ -64,7 +66,7 @@ def get_receipt_reset_service(
 def get_receipt_extraction_service(
     file_storage: Annotated[IReceiptFileStorage, Depends(get_s3_file_storage)],
     receipt_repository: Annotated[IReceiptRepository, Depends(get_postgres_receipt_repository)],
-    text_extractor: Annotated[IReceiptTextExtractor, Depends(get_easyocr_text_extractor)],
+    text_extractor: Annotated[IReceiptTextExtractor, Depends(get_openai_text_extractor)],
 ) -> ReceiptService:
     return ReceiptService(file_storage, receipt_repository, text_extractor)
 

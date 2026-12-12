@@ -28,8 +28,6 @@ class ReceiptDetailResponse(BaseModel):
 
 class ExtractedLine(BaseModel):
     text: str
-    confidence: float
-    bbox: list[list[float]]
 
 
 class ReceiptExtractionResponse(BaseModel):

@@ -1,6 +1,8 @@
+import base64
 import uuid
 from typing import Any, BinaryIO
 
+from langchain_core.messages import HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -8,7 +10,6 @@ from sqlalchemy.orm import Session
 
 from finzi_api.core.errors import AppError
 from finzi_api.infrastructure.llm.OpenAIClient import OpenAIClient
-from finzi_api.infrastructure.ocr.EasyOcrClient import EasyOcrClient
 from finzi_api.infrastructure.storage.S3Client import S3Client
 
 from .interfaces import (
@@ -102,16 +103,44 @@ class S3ReceiptFileStorage(IReceiptFileStorage):
         return self._client.delete_prefix("receipts/")
 
 
-class EasyOcrReceiptTextExtractor(IReceiptTextExtractor):
-    """Reads receipt text with EasyOCR."""
+_OCR_INSTRUCTIONS = (
+    "Transcribe all text on this receipt image exactly as printed, top to bottom. "
+    "Put each printed line on its own line and keep numbers, prices and dates as shown. "
+    "Do not summarize, translate, fix or add anything. "
+    "Return only the transcribed text, with no commentary."
+)
 
-    def __init__(self, client: EasyOcrClient):
-        self._client = client
+
+def _image_mime_type(image: bytes) -> str:
+    # Uploads only allow JPG and PNG for extraction; tell them apart by their first bytes
+    return "image/png" if image.startswith(b"\x89PNG") else "image/jpeg"
+
+
+class OpenAIReceiptTextExtractor(IReceiptTextExtractor):
+    """Reads receipt text by sending the image to an OpenAI vision model."""
+
+    def __init__(self, client: OpenAIClient):
+        self._model = client.chat_model
 
     def extract(self, image: bytes) -> list[ExtractedLine]:
+        # Send the image inline as a base64 data URL with the transcription instructions
+        data_url = f"data:{_image_mime_type(image)};base64,{base64.b64encode(image).decode()}"
+        message = HumanMessage(
+            content=[
+                {"type": "text", "text": _OCR_INSTRUCTIONS},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ]
+        )
+        try:
+            result = self._model.invoke([message])
+        except Exception as exc:  # LangChain/OpenAI raise many error types
+            raise AppError("Failed to read text from image") from exc
+
+        # Split the transcription into non-empty lines
         return [
-            ExtractedLine(text=line.text, confidence=line.confidence, bbox=line.bbox)
-            for line in self._client.read_text(image)
+            ExtractedLine(text=line.strip())
+            for line in result.text.splitlines()
+            if line.strip()
         ]
 
 

@@ -41,7 +41,7 @@ def _receipt_key(receipt_id: uuid.UUID | str, name: str) -> str:
     return f"receipts/{receipt_id}/{name}"
 
 
-# EasyOCR reads images only; PDFs would need converting to images first
+# The vision extractor reads images only; PDFs would need converting to images first
 EXTRACTABLE_EXTENSIONS = (".jpg", ".png")
 
 ALLOWED_CONTENT_TYPES = {

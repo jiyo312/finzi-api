@@ -123,8 +123,7 @@ class IReceiptTextExtractor(ABC):
             image: The image file contents (JPG or PNG).
 
         Returns:
-            The text lines found, in reading order, with their confidence
-            (0 to 1) and bounding box.
+            The text lines found, in reading order.
 
         Raises:
             AppError: If the image could not be read.
