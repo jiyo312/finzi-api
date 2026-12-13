@@ -15,12 +15,20 @@ class TransactionService:
     def __init__(
         self,
         transaction_repository: ITransactionRepository,
-        category_service: CategoryService,
+        category_service: CategoryService | None = None,
     ):
+        # The category service is optional so that listing transactions doesn't need an OpenAI key
         self._transaction_repository = transaction_repository
         self._category_service = category_service
 
+    def list_all(self, limit: int, offset: int) -> list[TransactionResponse]:
+        # Newest transactions first
+        return self._transaction_repository.list_all(limit, offset)
+
     def create(self, data: TransactionCreate) -> TransactionResponse:
+        if self._category_service is None:
+            raise RuntimeError("TransactionService was built without a category service")
+
         # Let the category feature choose one of the stored categories for this purchase
         category = self._category_service.choose_for_purchase(
             data.merchant, [item.item_name for item in data.items]

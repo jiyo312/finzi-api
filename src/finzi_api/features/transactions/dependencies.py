@@ -18,6 +18,15 @@ def get_postgres_transaction_repository(
     return PostgresTransactionRepository(session)
 
 
+def get_transaction_read_service(
+    transaction_repository: Annotated[
+        ITransactionRepository, Depends(get_postgres_transaction_repository)
+    ],
+) -> TransactionService:
+    # For reading only: no category service, so no OpenAI key is needed
+    return TransactionService(transaction_repository)
+
+
 def get_transaction_service(
     transaction_repository: Annotated[
         ITransactionRepository, Depends(get_postgres_transaction_repository)

@@ -20,3 +20,19 @@ class ITransactionRepository(ABC):
             BadRequestError: If the receipt or a category does not exist.
             AppError: If the transaction could not be saved.
         """
+
+    @abstractmethod
+    def list_all(self, limit: int, offset: int) -> list[TransactionResponse]:
+        """Read transactions with their items, newest first.
+
+        Args:
+            limit: Maximum number of transactions to return.
+            offset: Number of transactions to skip, for paging.
+
+        Returns:
+            The transactions, each with its items and category name.
+            Empty if there are none in that range.
+
+        Raises:
+            AppError: If the transactions could not be read.
+        """

@@ -99,6 +99,10 @@ class ReceiptService:
             size=len(data),
         )
 
+    def list_all(self, limit: int, offset: int) -> list[ReceiptDetailResponse]:
+        # Newest receipts first
+        return self._receipt_repository.list_all(limit, offset)
+
     def reset(self) -> ReceiptResetResponse:
         # Delete every receipt file under receipts/ and every receipt row (testing only)
         deleted_files = self._file_storage.delete_all()

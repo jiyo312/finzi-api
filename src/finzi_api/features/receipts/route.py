@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, UploadFile, status
+from fastapi import APIRouter, Depends, Query, UploadFile, status
 
 from finzi_api.core.errors import BadRequestError
 
@@ -39,6 +39,16 @@ def upload_receipt(
         content_type=receipt.content_type or "",
         fileobj=receipt.file,
     )
+
+
+@router.get("", response_model=list[ReceiptDetailResponse])
+def list_receipts(
+    service: Annotated[ReceiptService, Depends(get_receipt_service)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[ReceiptDetailResponse]:
+    # Newest first, paged with limit and offset
+    return service.list_all(limit, offset)
 
 
 @router.delete("/all", response_model=ReceiptResetResponse)

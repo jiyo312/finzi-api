@@ -59,6 +59,29 @@ class PostgresReceiptRepository(IReceiptRepository):
             created_at=receipt.created_at,
         )
 
+    def list_all(self, limit: int, offset: int) -> list[ReceiptDetailResponse]:
+        # Newest first; rows without a created_at sort last, and the id keeps paging stable
+        statement = (
+            select(Receipt)
+            .order_by(Receipt.created_at.desc().nullslast(), Receipt.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        try:
+            receipts = self._session.scalars(statement).all()
+        except SQLAlchemyError as exc:
+            raise AppError("Failed to read receipt records") from exc
+        return [
+            ReceiptDetailResponse(
+                id=receipt.id,
+                key=receipt.file_url,
+                status=receipt.status,
+                extracted_data=receipt.extracted_data,
+                created_at=receipt.created_at,
+            )
+            for receipt in receipts
+        ]
+
     def update_extraction(
         self, receipt_id: uuid.UUID, status: str, extracted_data: dict[str, Any] | None
     ) -> None:

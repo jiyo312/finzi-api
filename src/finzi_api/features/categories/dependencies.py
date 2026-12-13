@@ -21,6 +21,13 @@ def get_openai_categorizer() -> ICategorizer:
     return OpenAICategorizer(get_openai_client())
 
 
+def get_category_read_service(
+    category_repository: Annotated[ICategoryRepository, Depends(get_postgres_category_repository)],
+) -> CategoryService:
+    # For reading only: no categorizer, so no OpenAI key is needed
+    return CategoryService(category_repository)
+
+
 def get_category_service(
     category_repository: Annotated[ICategoryRepository, Depends(get_postgres_category_repository)],
     categorizer: Annotated[ICategorizer, Depends(get_openai_categorizer)],

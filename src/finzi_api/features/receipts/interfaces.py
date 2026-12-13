@@ -86,6 +86,21 @@ class IReceiptRepository(ABC):
         """
 
     @abstractmethod
+    def list_all(self, limit: int, offset: int) -> list[ReceiptDetailResponse]:
+        """Read receipt records, newest first.
+
+        Args:
+            limit: Maximum number of records to return.
+            offset: Number of records to skip, for paging.
+
+        Returns:
+            The receipt records. Empty if there are none in that range.
+
+        Raises:
+            AppError: If the records could not be read.
+        """
+
+    @abstractmethod
     def update_extraction(
         self, receipt_id: uuid.UUID, status: str, extracted_data: dict[str, Any] | None
     ) -> None:

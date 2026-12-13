@@ -1,13 +1,15 @@
 import uuid
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from finzi_api.core.errors import AppError, BadRequestError
+from finzi_api.features.categories.models import Category
 
 from .interfaces import ITransactionRepository
 from .models import Transaction, TransactionItem
-from .schemas import TransactionResponse
+from .schemas import TransactionItemResponse, TransactionResponse
 
 
 class PostgresTransactionRepository(ITransactionRepository):
@@ -47,3 +49,42 @@ class PostgresTransactionRepository(ITransactionRepository):
         except SQLAlchemyError as exc:
             self._session.rollback()
             raise AppError("Failed to save transaction") from exc
+
+    def list_all(self, limit: int, offset: int) -> list[TransactionResponse]:
+        # Newest first by transaction date; the id keeps paging stable. The items are
+        # loaded with one extra query, and the category name comes from a join.
+        statement = (
+            select(Transaction, Category.name)
+            .join(Category, Category.id == Transaction.category_id)
+            .options(selectinload(Transaction.items))
+            .order_by(Transaction.transaction_date.desc(), Transaction.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        try:
+            rows = self._session.execute(statement).all()
+        except SQLAlchemyError as exc:
+            raise AppError("Failed to read transactions") from exc
+        return [
+            TransactionResponse(
+                id=transaction.id,
+                receipt_id=transaction.receipt_id,
+                category_id=transaction.category_id,
+                category_name=category_name,
+                merchant=transaction.merchant,
+                transaction_date=transaction.transaction_date,
+                total_amount=transaction.total_amount,
+                items=[
+                    TransactionItemResponse(
+                        id=item.id,
+                        item_name=item.item_name,
+                        quantity=item.quantity,
+                        unit_price=item.unit_price,
+                        amount=item.amount,
+                        category_id=item.category_id,
+                    )
+                    for item in transaction.items
+                ],
+            )
+            for transaction, category_name in rows
+        ]
