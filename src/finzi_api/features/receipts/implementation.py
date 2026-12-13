@@ -150,7 +150,10 @@ _STRUCTURE_PROMPT = ChatPromptTemplate.from_messages(
             "system",
             "You read OCR text from a receipt and extract its fields. "
             "Return the merchant name, the transaction date, "
-            "the total amount and the purchased items with their amounts. "
+            "the total amount and the purchased items with their quantities and amounts. "
+            "An item's amount is its line total (quantity times unit price), "
+            "not the price of a single unit. "
+            "Return the quantity only as printed; use null when the receipt does not print one. "
             "Return the transaction date as YYYY-MM-DD with a four-digit year. "
             "Receipts often print dates as MM/DD/YYYY, so 01/15/2025 is 2025-01-15. "
             "If the printed year has two digits, it is in the 2000s (01/15/25 is 2025-01-15). "

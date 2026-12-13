@@ -149,7 +149,7 @@ class IReceiptLLM(ABC):
                     "transaction_date": "2026-12-09",
                     "currency": "PHP",
                     "total_amount": 645.00,
-                    "items": [{"name": "Rice", "amount": 250.00}, ...]
+                    "items": [{"name": "Rice", "quantity": null, "amount": 250.00}, ...]
                 }
 
         Raises:

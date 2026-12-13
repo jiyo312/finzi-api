@@ -4,7 +4,9 @@ from decimal import ROUND_HALF_UP, Decimal
 from .interfaces import ITransactionRepository
 from .schemas import TransactionCreate, TransactionItemResponse, TransactionResponse
 
+
 CENT = Decimal("0.01")
+DEFAULT_QUANTITY = Decimal("1")
 
 
 class TransactionService:
@@ -12,18 +14,22 @@ class TransactionService:
         self._transaction_repository = transaction_repository
 
     def create(self, data: TransactionCreate) -> TransactionResponse:
-        # Calculate each item's amount as quantity * unit_price, rounded to cents
-        items = [
-            TransactionItemResponse(
-                id=uuid.uuid4(),
-                item_name=item.item_name,
-                quantity=item.quantity,
-                unit_price=item.unit_price,
-                amount=(item.quantity * item.unit_price).quantize(CENT, rounding=ROUND_HALF_UP),
-                category_id=item.category_id,
+        # Keep each item's amount as sent: it is the reviewed line total.
+        # A missing quantity is saved as 1, and the unit price is derived from
+        # amount / quantity (informational, so it may differ from the amount by a cent)
+        items = []
+        for item in data.items:
+            quantity = item.quantity if item.quantity is not None else DEFAULT_QUANTITY
+            items.append(
+                TransactionItemResponse(
+                    id=uuid.uuid4(),
+                    item_name=item.item_name,
+                    quantity=quantity,
+                    unit_price=(item.amount / quantity).quantize(CENT, rounding=ROUND_HALF_UP),
+                    amount=item.amount,
+                    category_id=item.category_id,
+                )
             )
-            for item in data.items
-        ]
 
         # The total is derived: the sum of the item amounts
         transaction = TransactionResponse(

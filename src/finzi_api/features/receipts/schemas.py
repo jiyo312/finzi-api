@@ -42,6 +42,12 @@ class ReceiptExtractionResponse(BaseModel):
 
 class StructuredReceiptItem(BaseModel):
     name: str
+    # Required but nullable, so the LLM always answers it; null when the receipt prints
+    # no quantity. POST /transactions decides what a missing quantity means.
+    quantity: Money | None = Field(
+        description="Number of units bought as printed on the receipt; null if not printed"
+    )
+    # The line total printed on the receipt (quantity times unit price)
     amount: Money
 
 
