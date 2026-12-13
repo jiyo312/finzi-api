@@ -11,8 +11,8 @@ class ITransactionRepository(ABC):
         """Insert a transaction together with its items, in one commit.
 
         Args:
-            transaction: The transaction to store. Its ``total_amount`` and
-                each item's ``amount`` are already calculated.
+            transaction: The transaction to store. Its ``category_id``,
+                ``total_amount`` and each item's ``amount`` are already set.
             user_id: Id of the user who owns the transaction, a UUID string.
                 ``None`` until users exist.
 

@@ -15,8 +15,8 @@ class TransactionItemCreate(BaseModel):
 
 
 class TransactionCreate(BaseModel):
+    # No category here: the API chooses it from the categories table when saving
     receipt_id: uuid.UUID
-    category_id: uuid.UUID | None = None
     merchant: str = Field(min_length=1, max_length=255)
     transaction_date: date
     items: list[TransactionItemCreate] = Field(min_length=1)
@@ -34,7 +34,9 @@ class TransactionItemResponse(BaseModel):
 class TransactionResponse(BaseModel):
     id: uuid.UUID
     receipt_id: uuid.UUID
-    category_id: uuid.UUID | None
+    category_id: uuid.UUID
+    # For display; not stored on the transaction (the name lives in categories)
+    category_name: str
     merchant: str
     transaction_date: date
     total_amount: Decimal

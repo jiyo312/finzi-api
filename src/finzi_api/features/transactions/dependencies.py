@@ -3,6 +3,8 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
+from finzi_api.features.categories.dependencies import get_category_service
+from finzi_api.features.categories.service import CategoryService
 from finzi_api.infrastructure.database.PostgresClient import get_session
 
 from .implementation import PostgresTransactionRepository
@@ -20,5 +22,6 @@ def get_transaction_service(
     transaction_repository: Annotated[
         ITransactionRepository, Depends(get_postgres_transaction_repository)
     ],
+    category_service: Annotated[CategoryService, Depends(get_category_service)],
 ) -> TransactionService:
-    return TransactionService(transaction_repository)
+    return TransactionService(transaction_repository, category_service)

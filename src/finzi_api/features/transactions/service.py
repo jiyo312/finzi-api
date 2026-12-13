@@ -1,6 +1,8 @@
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
+from finzi_api.features.categories.service import CategoryService
+
 from .interfaces import ITransactionRepository
 from .schemas import TransactionCreate, TransactionItemResponse, TransactionResponse
 
@@ -10,10 +12,20 @@ DEFAULT_QUANTITY = Decimal("1")
 
 
 class TransactionService:
-    def __init__(self, transaction_repository: ITransactionRepository):
+    def __init__(
+        self,
+        transaction_repository: ITransactionRepository,
+        category_service: CategoryService,
+    ):
         self._transaction_repository = transaction_repository
+        self._category_service = category_service
 
     def create(self, data: TransactionCreate) -> TransactionResponse:
+        # Let the category feature choose one of the stored categories for this purchase
+        category = self._category_service.choose_for_purchase(
+            data.merchant, [item.item_name for item in data.items]
+        )
+
         # Keep each item's amount as sent: it is the reviewed line total.
         # A missing quantity is saved as 1, and the unit price is derived from
         # amount / quantity (informational, so it may differ from the amount by a cent)
@@ -35,7 +47,8 @@ class TransactionService:
         transaction = TransactionResponse(
             id=uuid.uuid4(),
             receipt_id=data.receipt_id,
-            category_id=data.category_id,
+            category_id=category.id,
+            category_name=category.name,
             merchant=data.merchant,
             transaction_date=data.transaction_date,
             total_amount=sum((item.amount for item in items), Decimal("0.00")),
