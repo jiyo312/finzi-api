@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 
 from finzi_api.config import get_settings
 from finzi_api.core.errors import NotFoundError
+from finzi_api.features.currencies.dependencies import get_currency_service
+from finzi_api.features.currencies.service import CurrencyService
 from finzi_api.infrastructure.database.PostgresClient import get_session
 from finzi_api.infrastructure.llm.OpenAIClient import (
     get_openai_client,
@@ -75,5 +77,8 @@ def get_receipt_structure_service(
     file_storage: Annotated[IReceiptFileStorage, Depends(get_s3_file_storage)],
     receipt_repository: Annotated[IReceiptRepository, Depends(get_postgres_receipt_repository)],
     receipt_llm: Annotated[IReceiptLLM, Depends(get_openai_receipt_llm)],
+    currency_service: Annotated[CurrencyService, Depends(get_currency_service)],
 ) -> ReceiptService:
-    return ReceiptService(file_storage, receipt_repository, receipt_llm=receipt_llm)
+    return ReceiptService(
+        file_storage, receipt_repository, receipt_llm=receipt_llm, currency_service=currency_service
+    )

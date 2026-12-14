@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 
 from finzi_api.features.categories.dependencies import get_category_service
 from finzi_api.features.categories.service import CategoryService
+from finzi_api.features.currencies.dependencies import get_currency_service
+from finzi_api.features.currencies.service import CurrencyService
 from finzi_api.infrastructure.database.PostgresClient import get_session
 
 from .implementation import PostgresTransactionRepository
@@ -32,5 +34,6 @@ def get_transaction_service(
         ITransactionRepository, Depends(get_postgres_transaction_repository)
     ],
     category_service: Annotated[CategoryService, Depends(get_category_service)],
+    currency_service: Annotated[CurrencyService, Depends(get_currency_service)],
 ) -> TransactionService:
-    return TransactionService(transaction_repository, category_service)
+    return TransactionService(transaction_repository, category_service, currency_service)

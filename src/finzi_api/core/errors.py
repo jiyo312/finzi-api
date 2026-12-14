@@ -37,3 +37,8 @@ class ServiceUnavailableError(AppError):
 class NotFoundError(AppError):
     status_code = 404
     message = "Not found"
+
+
+class ConflictError(AppError):
+    status_code = 409
+    message = "Conflict"

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from finzi_api.core.errors import AppError, BadRequestError
 from finzi_api.features.categories.models import Category
+from finzi_api.features.currencies.models import Currency
 
 from .interfaces import ITransactionRepository
 from .models import Transaction, TransactionItem
@@ -24,6 +25,8 @@ class PostgresTransactionRepository(ITransactionRepository):
             user_id=uuid.UUID(user_id) if user_id else None,
             receipt_id=transaction.receipt_id,
             category_id=transaction.category_id,
+            currency_id=transaction.currency_id,
+            currency_inference_reason=transaction.currency_inference_reason,
             merchant=transaction.merchant,
             transaction_date=transaction.transaction_date,
             total_amount=transaction.total_amount,
@@ -45,7 +48,7 @@ class PostgresTransactionRepository(ITransactionRepository):
             self._session.commit()
         except IntegrityError as exc:
             self._session.rollback()
-            raise BadRequestError("Receipt or category does not exist") from exc
+            raise BadRequestError("Receipt, category or currency does not exist") from exc
         except SQLAlchemyError as exc:
             self._session.rollback()
             raise AppError("Failed to save transaction") from exc
@@ -54,8 +57,9 @@ class PostgresTransactionRepository(ITransactionRepository):
         # Newest first by transaction date; the id keeps paging stable. The items are
         # loaded with one extra query, and the category name comes from a join.
         statement = (
-            select(Transaction, Category.name)
+            select(Transaction, Category.name, Currency.currency_code, Currency.currency_symbol)
             .join(Category, Category.id == Transaction.category_id)
+            .join(Currency, Currency.id == Transaction.currency_id)
             .options(selectinload(Transaction.items))
             .order_by(Transaction.transaction_date.desc(), Transaction.id)
             .limit(limit)
@@ -71,6 +75,10 @@ class PostgresTransactionRepository(ITransactionRepository):
                 receipt_id=transaction.receipt_id,
                 category_id=transaction.category_id,
                 category_name=category_name,
+                currency_id=transaction.currency_id,
+                currency_code=currency_code,
+                currency_symbol=currency_symbol,
+                currency_inference_reason=transaction.currency_inference_reason,
                 merchant=transaction.merchant,
                 transaction_date=transaction.transaction_date,
                 total_amount=transaction.total_amount,
@@ -86,5 +94,5 @@ class PostgresTransactionRepository(ITransactionRepository):
                     for item in transaction.items
                 ],
             )
-            for transaction, category_name in rows
+            for transaction, category_name, currency_code, currency_symbol in rows
         ]

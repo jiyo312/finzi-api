@@ -27,6 +27,9 @@ class Settings:
     openai_ocr_model: str
     # Enables the destructive DELETE /receipts/all endpoint; keep off outside testing
     allow_data_reset: bool = False
+    # Code of the currency used when a receipt shows no symbol or location clue.
+    # Must exist in the currencies table. Hard-coded for now, until users have settings.
+    default_currency: str = "PHP"
 
 
 @lru_cache
@@ -47,4 +50,5 @@ def get_settings() -> Settings:
         openai_model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
         openai_ocr_model=os.environ.get("OPENAI_OCR_MODEL", "gpt-6-luna"),
         allow_data_reset=os.environ.get("ALLOW_DATA_RESET", "").lower() in ("1", "true"),
+        default_currency=os.environ.get("DEFAULT_CURRENCY", "PHP").strip().upper(),
     )

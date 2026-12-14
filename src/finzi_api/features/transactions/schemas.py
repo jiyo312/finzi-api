@@ -17,6 +17,11 @@ class TransactionItemCreate(BaseModel):
 class TransactionCreate(BaseModel):
     # No category here: the API chooses it from the categories table when saving
     receipt_id: uuid.UUID
+    # The currency of every amount, from the currencies table. The user can change the one
+    # the receipt suggested, so this is what the user confirmed.
+    currency_id: uuid.UUID
+    # How the currency was detected, or that the user changed it
+    currency_inference_reason: str = Field(min_length=1, max_length=500)
     merchant: str = Field(min_length=1, max_length=255)
     transaction_date: date
     items: list[TransactionItemCreate] = Field(min_length=1)
@@ -37,6 +42,11 @@ class TransactionResponse(BaseModel):
     category_id: uuid.UUID
     # For display; not stored on the transaction (the name lives in categories)
     category_name: str
+    currency_id: uuid.UUID
+    # For display; not stored on the transaction (they live in currencies)
+    currency_code: str
+    currency_symbol: str
+    currency_inference_reason: str
     merchant: str
     transaction_date: date
     total_amount: Decimal

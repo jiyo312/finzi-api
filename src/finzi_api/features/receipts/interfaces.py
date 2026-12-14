@@ -2,6 +2,8 @@ import uuid
 from abc import ABC, abstractmethod
 from typing import Any, BinaryIO
 
+from finzi_api.features.currencies.schemas import CurrencyResponse
+
 from .schemas import ExtractedLine, ReceiptDetailResponse, StructuredReceipt
 
 
@@ -149,21 +151,26 @@ class IReceiptLLM(ABC):
     """Contract for turning OCR text into structured receipt fields."""
 
     @abstractmethod
-    def structure(self, text: str) -> StructuredReceipt:
+    def structure(self, text: str, currencies: list[CurrencyResponse]) -> StructuredReceipt:
         """Read the merchant, date, currency, total and items from receipt text.
 
         Args:
             text: The OCR text of the receipt, one line per text line,
                 for example ``"GROCERY STORE\\nRice 250.00\\n..."``.
+            currencies: The currencies the receipt may be in. The LLM is told to
+                choose only from these.
 
         Returns:
-            The structured receipt, for example::
+            The structured receipt. ``currency_code`` is one of ``currencies``, or
+            ``None`` when the receipt gives no clue; the caller then picks a default.
+            For example::
 
                 {
                     "merchant": "Grocery Store",
                     "transaction_date": "2026-12-09",
-                    "currency": "PHP",
                     "total_amount": 645.00,
+                    "currency_code": "PHP",
+                    "currency_inference_reason": "The items are priced with the ₱ symbol",
                     "items": [{"name": "Rice", "quantity": null, "amount": 250.00}, ...]
                 }
 

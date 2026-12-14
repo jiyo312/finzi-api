@@ -2,6 +2,7 @@ import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
 from finzi_api.features.categories.service import CategoryService
+from finzi_api.features.currencies.service import CurrencyService
 
 from .interfaces import ITransactionRepository
 from .schemas import TransactionCreate, TransactionItemResponse, TransactionResponse
@@ -16,18 +17,24 @@ class TransactionService:
         self,
         transaction_repository: ITransactionRepository,
         category_service: CategoryService | None = None,
+        currency_service: CurrencyService | None = None,
     ):
-        # The category service is optional so that listing transactions doesn't need an OpenAI key
+        # The category and currency services are optional so that listing transactions
+        # doesn't need an OpenAI key or the currency table
         self._transaction_repository = transaction_repository
         self._category_service = category_service
+        self._currency_service = currency_service
 
     def list_all(self, limit: int, offset: int) -> list[TransactionResponse]:
         # Newest transactions first
         return self._transaction_repository.list_all(limit, offset)
 
     def create(self, data: TransactionCreate) -> TransactionResponse:
-        if self._category_service is None:
-            raise RuntimeError("TransactionService was built without a category service")
+        if self._category_service is None or self._currency_service is None:
+            raise RuntimeError("TransactionService was built without its category or currency service")
+
+        # 404 if the currency doesn't exist
+        currency = self._currency_service.get(data.currency_id)
 
         # Let the category feature choose one of the stored categories for this purchase
         category = self._category_service.choose_for_purchase(
@@ -57,6 +64,10 @@ class TransactionService:
             receipt_id=data.receipt_id,
             category_id=category.id,
             category_name=category.name,
+            currency_id=currency.id,
+            currency_code=currency.currency_code,
+            currency_symbol=currency.currency_symbol,
+            currency_inference_reason=data.currency_inference_reason,
             merchant=data.merchant,
             transaction_date=data.transaction_date,
             total_amount=sum((item.amount for item in items), Decimal("0.00")),

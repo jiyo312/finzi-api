@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from finzi_api.core.errors import AppError
+from finzi_api.features.currencies.schemas import CurrencyResponse
 from finzi_api.infrastructure.llm.OpenAIClient import OpenAIClient
 from finzi_api.infrastructure.storage.S3Client import S3Client
 
@@ -177,6 +178,17 @@ _STRUCTURE_PROMPT = ChatPromptTemplate.from_messages(
             "An item's amount is its line total (quantity times unit price), "
             "not the price of a single unit. "
             "Return the quantity only as printed; use null when the receipt does not print one. "
+            "Also return the receipt's currency, chosen only from the allowed currencies "
+            "listed below, as its code. Decide in this order: "
+            "(1) a currency symbol or code printed next to the amounts in the text; "
+            "(2) if the amounts have no symbol, the merchant's location (address, city, "
+            "country or phone code). "
+            "A symbol such as $ is shared by several currencies, so use the merchant's "
+            "location to pick between them. "
+            "If neither gives a clear answer, or it points to a currency that is not in "
+            "the list, return null for the currency code. Never invent a currency. "
+            "In the currency reason, say in one short sentence which clue you used, or that "
+            "there was no clue. "
             "Return the transaction date as YYYY-MM-DD with a four-digit year. "
             "Receipts often print dates as MM/DD/YYYY, so 01/15/2025 is 2025-01-15. "
             "If the printed year has two digits, it is in the 2000s (01/15/25 is 2025-01-15). "
@@ -185,7 +197,8 @@ _STRUCTURE_PROMPT = ChatPromptTemplate.from_messages(
             "no thousands separators and no spaces. "
             "Do not return subtotal, tax, cash, change or payment lines as items. "
             "The text may contain OCR mistakes; correct obvious ones. "
-            "Do not invent items or amounts that are not in the text.",
+            "Do not invent items or amounts that are not in the text.\n\n"
+            "Allowed currencies:\n{currencies}",
         ),
         ("human", "{receipt_text}"),
     ]
@@ -202,9 +215,17 @@ class OpenAIReceiptStructureOutput(IReceiptLLM):
             StructuredReceipt
         )
 
-    def structure(self, text: str) -> StructuredReceipt:
+    def structure(self, text: str, currencies: list[CurrencyResponse]) -> StructuredReceipt:
         try:
-            result = self._chain.invoke({"receipt_text": text})
+            result = self._chain.invoke(
+                {
+                    "receipt_text": text,
+                    "currencies": "\n".join(
+                        f"- {c.currency_code}: {c.currency_name}, symbol {c.currency_symbol}"
+                        for c in currencies
+                    ),
+                }
+            )
         except Exception as exc:  # LangChain/OpenAI raise many error types
             raise AppError("Failed to structure receipt text") from exc
         if not isinstance(result, StructuredReceipt):

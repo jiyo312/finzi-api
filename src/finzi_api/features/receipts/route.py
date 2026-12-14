@@ -80,6 +80,9 @@ def extract_receipt_text(
 def structure_receipt_text(
     receipt_id: uuid.UUID,
     service: Annotated[ReceiptService, Depends(get_receipt_structure_service)],
+    default_currency: Annotated[str | None, Query(min_length=3, max_length=3)] = None,
 ) -> ReceiptStructureResponse:
-    # Sends the OCR text saved by /extract to the LLM and saves the structured fields
-    return service.structure(receipt_id)
+    # Sends the OCR text saved by /extract to the LLM and saves the structured fields.
+    # default_currency is the user's own default, used when the receipt has no currency clue;
+    # without it, the DEFAULT_CURRENCY setting is used.
+    return service.structure(receipt_id, default_currency)

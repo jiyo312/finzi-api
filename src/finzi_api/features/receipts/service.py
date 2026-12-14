@@ -10,6 +10,9 @@ from finzi_api.core.errors import (
     UnsupportedMediaTypeError,
 )
 
+from finzi_api.features.currencies.schemas import CurrencyResponse
+from finzi_api.features.currencies.service import CurrencyService
+
 from .interfaces import (
     IReceiptFileStorage,
     IReceiptLLM,
@@ -22,6 +25,7 @@ from .schemas import (
     ReceiptResetResponse,
     ReceiptResponse,
     ReceiptStructureResponse,
+    StructuredReceipt,
 )
 
 MAX_RECEIPT_SIZE = 10 * 1024 * 1024  # 10 MB
@@ -58,14 +62,16 @@ class ReceiptService:
         receipt_repository: IReceiptRepository,
         text_extractor: IReceiptTextExtractor | None = None,
         receipt_llm: IReceiptLLM | None = None,
+        currency_service: CurrencyService | None = None,
     ):
-        # Keep the file storage, the database, the OCR and the LLM this service works through.
-        # The OCR and LLM are optional so that upload and get don't load the OCR model
-        # or need an OpenAI key.
+        # Keep the file storage, the database, the OCR, the LLM and the currencies this
+        # service works through. The OCR, LLM and currency service are optional so that
+        # upload and get don't load the OCR model or need an OpenAI key.
         self._file_storage = file_storage
         self._receipt_repository = receipt_repository
         self._text_extractor = text_extractor
         self._receipt_llm = receipt_llm
+        self._currency_service = currency_service
 
     def upload(self, filename: str, content_type: str, fileobj: BinaryIO) -> ReceiptResponse:
         # Only allow known MIME types, which also gives the file extension (415)
@@ -102,6 +108,34 @@ class ReceiptService:
     def list_all(self, limit: int, offset: int) -> list[ReceiptDetailResponse]:
         # Newest receipts first
         return self._receipt_repository.list_all(limit, offset)
+
+    def _resolve_currency(
+        self,
+        structured: StructuredReceipt,
+        currencies: list[CurrencyResponse],
+        default_currency_code: str | None,
+    ) -> StructuredReceipt:
+        if self._currency_service is None:
+            raise RuntimeError("ReceiptService was built without currencies")
+
+        # Accept only a code that is in the table, so the LLM can't invent a currency
+        allowed = {c.currency_code for c in currencies}
+        code = structured.currency_code.strip().upper() if structured.currency_code else None
+        if code in allowed:
+            return structured.model_copy(update={"currency_code": code})
+
+        # No usable code: fall back to the default currency and say why
+        fallback = self._currency_service.default_currency(default_currency_code)
+        if code is None:
+            reason = f"No currency clue on the receipt, so the default currency {fallback.currency_code} was used"
+        else:
+            reason = (
+                f"The receipt suggested {code}, which is not an available currency, "
+                f"so the default currency {fallback.currency_code} was used"
+            )
+        return structured.model_copy(
+            update={"currency_code": fallback.currency_code, "currency_inference_reason": reason}
+        )
 
     def reset(self) -> ReceiptResetResponse:
         # Delete every receipt file under receipts/ and every receipt row (testing only)
@@ -152,9 +186,11 @@ class ReceiptService:
             id=receipt_id, status=STATUS_EXTRACTED, text=text, lines=lines
         )
 
-    def structure(self, receipt_id: uuid.UUID) -> ReceiptStructureResponse:
-        if self._receipt_llm is None:
-            raise RuntimeError("ReceiptService was built without a receipt LLM")
+    def structure(
+        self, receipt_id: uuid.UUID, default_currency_code: str | None = None
+    ) -> ReceiptStructureResponse:
+        if self._receipt_llm is None or self._currency_service is None:
+            raise RuntimeError("ReceiptService was built without a receipt LLM or currencies")
 
         # Find the receipt (404) and require that its text was extracted first (400)
         receipt = self.get(receipt_id)
@@ -170,12 +206,17 @@ class ReceiptService:
 
         # Let the LLM read the receipt fields from the text. If it errors, return a
         # "failed" response to the UI and leave the stored receipt "extracted" for a retry
+        currencies = self._currency_service.list_all()
         try:
-            structured = self._receipt_llm.structure(text)
+            structured = self._receipt_llm.structure(text, currencies)
         except AppError as exc:
             return ReceiptStructureResponse(
                 id=receipt_id, status=STATUS_FAILED, data=None, error=str(exc)
             )
+
+        # The LLM may return no currency, or one that isn't in the table. Then the user's
+        # default is used (or the DEFAULT_CURRENCY setting), and the reason says so.
+        structured = self._resolve_currency(structured, currencies, default_currency_code)
 
         # Store the structured fields at receipts/<id>/structured_output.json
         # and on the receipt record as JSON, then mark the receipt "structured"

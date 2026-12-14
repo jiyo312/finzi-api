@@ -60,6 +60,20 @@ class StructuredReceipt(BaseModel):
         description="Date printed on the receipt, as YYYY-MM-DD with a four-digit year"
     )
     total_amount: Money
+    # Required but nullable, so the LLM always answers it. The LLM returns a code from the
+    # currencies table, or null when the receipt gives no clue; /structure then replaces
+    # null (or a code that isn't in the table) with the default currency, so the saved
+    # and returned receipt always has a code.
+    currency_code: str | None = Field(
+        description=(
+            "ISO code of the receipt's currency, chosen only from the allowed currencies; "
+            "null if the receipt gives no clue"
+        )
+    )
+    # How the currency was found, for example "The items are priced with the ₱ symbol"
+    currency_inference_reason: str = Field(
+        description="One short sentence saying which clue showed the currency, or that none did"
+    )
     items: list[StructuredReceiptItem]
 
     @field_validator("transaction_date")
