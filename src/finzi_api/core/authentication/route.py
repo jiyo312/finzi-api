@@ -21,7 +21,7 @@ GOOGLE_REDIRECT_URI = os.environ["GOOGLE_REDIRECT_URI"]
 
 
 def _login_failed(reason: str) -> RedirectResponse:
-    return RedirectResponse(url=f"{FRONTEND_URL}/login?error={reason}", status_code=302)
+    return RedirectResponse(url=f"{FRONTEND_URL}/?error={reason}", status_code=302)
 
 
 @router.get("/google")
