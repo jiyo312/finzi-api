@@ -12,6 +12,9 @@ dependencies = [
     "sqlalchemy>=2",
     "langchain>=1.6.0",
     "langchain-openai>=1.8.8",
+    "authlib>=1.9.11",
+    "httpx>=0.29.0",
+    "itsdangerous>=2.2.0",
 ]
 
 [build-system]

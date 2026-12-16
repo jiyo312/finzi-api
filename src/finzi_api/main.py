@@ -1,10 +1,12 @@
 import logging
+import os
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
+from starlette.middleware.sessions import SessionMiddleware
 
 from finzi_api.config import get_settings
 from finzi_api.core.error_handlers import register_error_handlers
@@ -12,6 +14,7 @@ from finzi_api.features.categories.route import router as categories_router
 from finzi_api.features.currencies.route import router as currencies_router
 from finzi_api.features.receipts.route import router as receipts_router
 from finzi_api.features.transactions.route import router as transactions_router
+from finzi_api.core.authentication.route import router as authentication_router
 
 logging.basicConfig(level=logging.INFO)
 
@@ -49,8 +52,16 @@ def redoc_docs() -> HTMLResponse:
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+)
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=os.environ["OAUTH_STATE_SECRET"],
+    same_site="lax",
+    https_only=True,  # Use HTTPS in production
 )
 
 register_error_handlers(app)
@@ -59,3 +70,4 @@ app.include_router(receipts_router, prefix="/api/v1")
 app.include_router(transactions_router, prefix="/api/v1")
 app.include_router(categories_router, prefix="/api/v1")
 app.include_router(currencies_router, prefix="/api/v1")
+app.include_router(authentication_router, prefix="")
