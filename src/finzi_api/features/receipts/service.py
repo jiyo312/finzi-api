@@ -117,7 +117,7 @@ class ReceiptService:
         self,
         structured: StructuredReceipt,
         currencies: list[CurrencyResponse],
-        default_currency_code: str | None,
+        default_currency_code: str,
     ) -> StructuredReceipt:
         if self._currency_service is None:
             raise RuntimeError("ReceiptService was built without currencies")
@@ -194,7 +194,7 @@ class ReceiptService:
         self,
         user_id: uuid.UUID,
         receipt_id: uuid.UUID,
-        default_currency_code: str | None = None,
+        default_currency_code: str,
     ) -> ReceiptStructureResponse:
         if self._receipt_llm is None or self._currency_service is None:
             raise RuntimeError("ReceiptService was built without a receipt LLM or currencies")
@@ -222,7 +222,7 @@ class ReceiptService:
             )
 
         # The LLM may return no currency, or one that isn't in the table. Then the user's
-        # default is used (or the DEFAULT_CURRENCY setting), and the reason says so.
+        # default is used, and the reason says so.
         structured = self._resolve_currency(structured, currencies, default_currency_code)
 
         # Store the structured fields at receipts/<id>/structured_output.json

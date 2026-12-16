@@ -4,7 +4,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from finzi_api.core.errors import AppError
+from finzi_api.core.errors import AppError, BadRequestError
 
 from .interfaces import IUserRepository
 from .models import User, UserIdentity
@@ -27,7 +27,12 @@ _COPY_DEFAULT_CATEGORIES = text(
 
 
 def _to_response(user: User) -> UserResponse:
-    return UserResponse(id=user.id, email=user.email, name=user.name)
+    return UserResponse(
+        id=user.id,
+        email=user.email,
+        name=user.name,
+        default_currency=user.default_currency,
+    )
 
 
 class PostgresUserRepository(IUserRepository):
@@ -57,6 +62,22 @@ class PostgresUserRepository(IUserRepository):
         except SQLAlchemyError as exc:
             raise AppError("Failed to read user") from exc
         return _to_response(user) if user else None
+
+    def update_default_currency(self, user_id: uuid.UUID, currency_code: str) -> UserResponse | None:
+        try:
+            user = self._session.get(User, user_id)
+            if user is None:
+                return None
+            user.default_currency = currency_code
+            self._session.commit()
+        except IntegrityError as exc:
+            # The foreign key to the currencies table failed
+            self._session.rollback()
+            raise BadRequestError(f"Currency {currency_code} is not available") from exc
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise AppError("Failed to update user") from exc
+        return _to_response(user)
 
     def create_with_identity(
         self,

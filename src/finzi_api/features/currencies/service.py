@@ -7,10 +7,8 @@ from .schemas import CurrencyCreate, CurrencyResponse, CurrencyUpdate
 
 
 class CurrencyService:
-    def __init__(self, currency_repository: ICurrencyRepository, default_currency_code: str):
-        # The default code comes from the DEFAULT_CURRENCY setting
+    def __init__(self, currency_repository: ICurrencyRepository):
         self._currency_repository = currency_repository
-        self._default_currency_code = default_currency_code
 
     def list_all(self) -> list[CurrencyResponse]:
         return self._currency_repository.list_all()
@@ -27,18 +25,12 @@ class CurrencyService:
             raise NotFoundError(f"Currency {currency_code.upper()} not found")
         return currency
 
-    def default_currency(self, preferred_code: str | None = None) -> CurrencyResponse:
-        # Used when a receipt shows no currency clue. The user's own default comes first;
-        # a code that isn't in the table is ignored, and the DEFAULT_CURRENCY setting is used.
-        for code in (preferred_code, self._default_currency_code):
-            if not code:
-                continue
-            currency = self._currency_repository.get_by_code(code.upper())
-            if currency is not None:
-                return currency
-        raise AppError(
-            f"The default currency {self._default_currency_code} is not in the currencies table"
-        )
+    def default_currency(self, code: str) -> CurrencyResponse:
+        # The user's default currency, used when a receipt shows no currency clue
+        currency = self._currency_repository.get_by_code(code.upper())
+        if currency is None:
+            raise AppError(f"The default currency {code} is not in the currencies table")
+        return currency
 
     def create(self, data: CurrencyCreate) -> CurrencyResponse:
         currency = CurrencyResponse(

@@ -51,3 +51,15 @@ class IUserRepository(ABC):
             IdentityAlreadyExistsError: If another request linked this identity first.
             AppError: If the user could not be created.
         """
+
+    @abstractmethod
+    def update_default_currency(self, user_id: uuid.UUID, currency_code: str) -> UserResponse | None:
+        """Set a user's default currency.
+
+        Returns:
+            The updated user, or ``None`` if there is no user with this id.
+
+        Raises:
+            BadRequestError: If ``currency_code`` is not in the currencies table.
+            AppError: If the user could not be updated.
+        """

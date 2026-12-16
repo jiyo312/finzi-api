@@ -4,7 +4,7 @@ from finzi_api.core.errors import AppError, UnauthorizedError
 
 from .implementation import IdentityAlreadyExistsError
 from .interfaces import IUserRepository
-from .schemas import UserResponse
+from .schemas import UserResponse, UserUpdate
 
 
 class UserService:
@@ -42,6 +42,15 @@ class UserService:
     def get(self, user_id: uuid.UUID) -> UserResponse:
         """Return the user, or raise UnauthorizedError if the session's user is gone."""
         user = self._user_repository.find_by_id(user_id)
+        if user is None:
+            raise UnauthorizedError()
+        return user
+
+    def update(self, user_id: uuid.UUID, data: UserUpdate) -> UserResponse:
+        """Change the user's default currency (400 if it isn't in the currencies table)."""
+        user = self._user_repository.update_default_currency(
+            user_id, data.default_currency.upper()
+        )
         if user is None:
             raise UnauthorizedError()
         return user

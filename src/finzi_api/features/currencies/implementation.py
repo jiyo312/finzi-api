@@ -92,7 +92,7 @@ class PostgresCurrencyRepository(ICurrencyRepository):
         except IntegrityError as exc:
             # The foreign key from transactions.currency_id blocks the delete
             self._session.rollback()
-            raise ConflictError("Currency is used by transactions and can't be deleted") from exc
+            raise ConflictError("Currency is in use by transactions or a user's default and can't be deleted") from exc
         except SQLAlchemyError as exc:
             self._session.rollback()
             raise AppError("Failed to delete currency") from exc

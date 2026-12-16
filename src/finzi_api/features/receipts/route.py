@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends, Query, UploadFile, status
 
 from finzi_api.core.authentication.dependencies import get_current_user_id
 from finzi_api.core.errors import BadRequestError
+from finzi_api.core.users.dependencies import get_user_service
+from finzi_api.core.users.service import UserService
 
 from .dependencies import (
     get_receipt_extraction_service,
@@ -89,9 +91,9 @@ def structure_receipt_text(
     receipt_id: uuid.UUID,
     service: Annotated[ReceiptService, Depends(get_receipt_structure_service)],
     user_id: Annotated[uuid.UUID, Depends(get_current_user_id)],
-    default_currency: Annotated[str | None, Query(min_length=3, max_length=3)] = None,
+    user_service: Annotated[UserService, Depends(get_user_service)],
 ) -> ReceiptStructureResponse:
     # Sends the OCR text saved by /extract to the LLM and saves the structured fields.
-    # default_currency is the user's own default, used when the receipt has no currency clue;
-    # without it, the DEFAULT_CURRENCY setting is used.
+    # The user's default currency is used when the receipt has no currency clue.
+    default_currency = user_service.get(user_id).default_currency
     return service.structure(user_id, receipt_id, default_currency)

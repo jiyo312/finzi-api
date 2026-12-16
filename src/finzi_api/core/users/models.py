@@ -15,6 +15,10 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Code of one of the currencies; the database sets PHP for a new user
+    default_currency: Mapped[str] = mapped_column(
+        String(3), nullable=False, server_default="PHP"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
