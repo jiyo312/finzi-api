@@ -1,0 +1,41 @@
+from abc import ABC, abstractmethod
+
+from .schemas import UserResponse
+
+
+class IUserRepository(ABC):
+    """Contract for reading and creating users and their external identities."""
+
+    @abstractmethod
+    def find_by_identity(self, issuer: str, provider_user_id: str) -> UserResponse | None:
+        """Find the user linked to an external identity.
+
+        Args:
+            issuer: The token's ``iss`` claim, for example ``"https://accounts.google.com"``.
+            provider_user_id: The token's ``sub`` claim.
+
+        Returns:
+            The linked user, or ``None`` if this identity has never logged in.
+
+        Raises:
+            AppError: If the user could not be read.
+        """
+
+    @abstractmethod
+    def create_with_identity(
+        self,
+        email: str | None,
+        name: str | None,
+        issuer: str,
+        provider: str,
+        provider_user_id: str,
+    ) -> UserResponse:
+        """Create a user and link an external identity to it, in one transaction.
+
+        Returns:
+            The new user.
+
+        Raises:
+            IdentityAlreadyExistsError: If another request linked this identity first.
+            AppError: If the user could not be created.
+        """

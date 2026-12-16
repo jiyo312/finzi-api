@@ -42,3 +42,8 @@ class NotFoundError(AppError):
 class ConflictError(AppError):
     status_code = 409
     message = "Conflict"
+
+
+class UnauthorizedError(AppError):
+    status_code = 401
+    message = "Not authenticated"

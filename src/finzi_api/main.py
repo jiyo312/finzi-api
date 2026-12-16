@@ -2,13 +2,14 @@ import logging
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from finzi_api.config import get_settings
+from finzi_api.core.authentication.dependencies import get_current_user_id
 from finzi_api.core.error_handlers import register_error_handlers
 from finzi_api.features.categories.route import router as categories_router
 from finzi_api.features.currencies.route import router as currencies_router
@@ -66,8 +67,12 @@ app.add_middleware(
 
 register_error_handlers(app)
 
-app.include_router(receipts_router, prefix="/api/v1")
-app.include_router(transactions_router, prefix="/api/v1")
-app.include_router(categories_router, prefix="/api/v1")
-app.include_router(currencies_router, prefix="/api/v1")
+_require_session = [Depends(get_current_user_id)]
+
+app.include_router(receipts_router, prefix="/api/v1", dependencies=_require_session)
+app.include_router(
+    transactions_router, prefix="/api/v1", dependencies=_require_session
+)
+app.include_router(categories_router, prefix="/api/v1", dependencies=_require_session)
+app.include_router(currencies_router, prefix="/api/v1", dependencies=_require_session)
 app.include_router(authentication_router, prefix="")

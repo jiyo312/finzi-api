@@ -25,7 +25,10 @@ class PostgresCategoryRepository(ICategoryRepository):
             rows = self._session.scalars(select(Category).order_by(Category.name)).all()
         except SQLAlchemyError as exc:
             raise AppError("Failed to read categories") from exc
-        return [CategoryResponse(id=row.id, name=row.name) for row in rows]
+        return [
+            CategoryResponse(id=row.id, name=row.name, description=row.description)
+            for row in rows
+        ]
 
 
 class _CategoryChoice(BaseModel):
@@ -42,7 +45,8 @@ _CATEGORIZE_PROMPT = ChatPromptTemplate.from_messages(
             "system",
             "You choose the category of a purchase from a receipt. "
             "Pick exactly one category from the list below and return its id, "
-            "copied exactly. Never invent a category or an id. "
+            "copied exactly. Use each category's description to decide which one "
+            "fits best. Never invent a category or an id. "
             "If no category fits well, still return the closest one from the list.\n\n"
             "Categories:\n{categories}",
         ),
@@ -75,7 +79,9 @@ class OpenAICategorizer(ICategorizer):
                 {
                     "merchant": merchant,
                     "items": "\n".join(f"- {name}" for name in item_names),
-                    "categories": "\n".join(f"- {c.id}: {c.name}" for c in categories),
+                    "categories": "\n".join(
+                        f"- {c.id}: {c.name}: {c.description}" for c in categories
+                    ),
                 }
             )
         except Exception as exc:  # LangChain/OpenAI raise many error types
