@@ -25,3 +25,6 @@ class SessionService:
 
     def get_valid(self, session_id: str) -> SessionResponse | None:
         return self._session_store.find_valid(session_id)
+
+    def end(self, session_id: str) -> None:
+        self._session_store.delete(session_id)

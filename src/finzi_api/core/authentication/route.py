@@ -4,7 +4,7 @@ import os
 from typing import Annotated
 
 from authlib.integrations.starlette_client import OAuthError
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Cookie, Depends, Request, Response, status
 from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -81,4 +81,24 @@ async def google_callback(
         path="/",
     )
 
+    return response
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(
+    session_service: Annotated[SessionService, Depends(get_session_service)],
+    session_id: Annotated[str | None, Cookie()] = None,
+) -> Response:
+    # Safe to call without a session: it still clears the cookie and returns 204
+    if session_id:
+        await run_in_threadpool(session_service.end, session_id)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    # The attributes must match the ones set at login, or the browser keeps the cookie
+    response.delete_cookie(
+        key="session_id",
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/",
+    )
     return response

@@ -37,3 +37,14 @@ class ISessionStore(ABC):
         Raises:
             AppError: If the session could not be read.
         """
+
+    @abstractmethod
+    def delete(self, session_id: str) -> None:
+        """Delete a session. Does nothing if it does not exist.
+
+        Args:
+            session_id: The id taken from the session cookie.
+
+        Raises:
+            AppError: If the session could not be deleted.
+        """

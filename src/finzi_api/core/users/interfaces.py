@@ -1,3 +1,4 @@
+import uuid
 from abc import ABC, abstractmethod
 
 from .schemas import UserResponse
@@ -16,6 +17,17 @@ class IUserRepository(ABC):
 
         Returns:
             The linked user, or ``None`` if this identity has never logged in.
+
+        Raises:
+            AppError: If the user could not be read.
+        """
+
+    @abstractmethod
+    def find_by_id(self, user_id: uuid.UUID) -> UserResponse | None:
+        """Find a user by id.
+
+        Returns:
+            The user, or ``None`` if there is none with this id.
 
         Raises:
             AppError: If the user could not be read.

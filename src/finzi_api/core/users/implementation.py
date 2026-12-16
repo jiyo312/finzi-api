@@ -51,6 +51,13 @@ class PostgresUserRepository(IUserRepository):
             raise AppError("Failed to read user") from exc
         return _to_response(user) if user else None
 
+    def find_by_id(self, user_id: uuid.UUID) -> UserResponse | None:
+        try:
+            user = self._session.get(User, user_id)
+        except SQLAlchemyError as exc:
+            raise AppError("Failed to read user") from exc
+        return _to_response(user) if user else None
+
     def create_with_identity(
         self,
         email: str | None,

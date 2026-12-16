@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -43,3 +43,11 @@ class PostgresSessionStore(ISessionStore):
         return SessionResponse(
             session_id=row.session_id, user_id=row.user_id, expires_at=row.expires_at
         )
+
+    def delete(self, session_id: str) -> None:
+        try:
+            self._session.execute(delete(UserSession).where(UserSession.session_id == session_id))
+            self._session.commit()
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise AppError("Failed to delete session") from exc

@@ -1,4 +1,6 @@
-from finzi_api.core.errors import AppError
+import uuid
+
+from finzi_api.core.errors import AppError, UnauthorizedError
 
 from .implementation import IdentityAlreadyExistsError
 from .interfaces import IUserRepository
@@ -36,3 +38,10 @@ class UserService:
             if user is None:
                 raise AppError("Failed to create user")
             return user
+
+    def get(self, user_id: uuid.UUID) -> UserResponse:
+        """Return the user, or raise UnauthorizedError if the session's user is gone."""
+        user = self._user_repository.find_by_id(user_id)
+        if user is None:
+            raise UnauthorizedError()
+        return user
