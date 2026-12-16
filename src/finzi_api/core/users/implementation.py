@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,14 @@ class IdentityAlreadyExistsError(AppError):
 
     status_code = 409
     message = "Identity already exists"
+
+
+# Gives a new user their own copy of the default_categories rows, which they can then
+# edit or delete. Plain SQL, so the users module doesn't depend on the categories feature.
+_COPY_DEFAULT_CATEGORIES = text(
+    "INSERT INTO categories (id, user_id, name, type, description) "
+    "SELECT gen_random_uuid(), :user_id, name, type, description FROM default_categories"
+)
 
 
 def _to_response(user: User) -> UserResponse:
@@ -59,9 +67,12 @@ class PostgresUserRepository(IUserRepository):
             provider=provider,
             provider_user_id=provider_user_id,
         )
-        # Both rows are committed together, so a user never exists without an identity
+        # The user, the identity and the user's starting categories are committed together,
+        # so a user never exists without an identity or categories
         try:
             self._session.add_all([user, identity])
+            self._session.flush()
+            self._session.execute(_COPY_DEFAULT_CATEGORIES, {"user_id": user.id})
             self._session.commit()
         except IntegrityError as exc:
             # The unique (issuer, provider_user_id) constraint failed: a parallel login won

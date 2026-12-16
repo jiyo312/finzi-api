@@ -74,24 +74,28 @@ class IReceiptRepository(ABC):
         """
 
     @abstractmethod
-    def get(self, receipt_id: uuid.UUID) -> ReceiptDetailResponse | None:
-        """Find a receipt record by id.
+    def get(self, user_id: uuid.UUID, receipt_id: uuid.UUID) -> ReceiptDetailResponse | None:
+        """Find a receipt record by id, only if the user owns it.
 
         Args:
+            user_id: Id of the user asking. Receipts of other users are not returned.
             receipt_id: Unique id of the receipt.
 
         Returns:
-            The receipt record, or ``None`` if no receipt has that id.
+            The receipt record, or ``None`` if the user has no receipt with that id.
 
         Raises:
             AppError: If the record could not be read.
         """
 
     @abstractmethod
-    def list_all(self, limit: int, offset: int) -> list[ReceiptDetailResponse]:
-        """Read receipt records, newest first.
+    def list_all(
+        self, user_id: uuid.UUID, limit: int, offset: int
+    ) -> list[ReceiptDetailResponse]:
+        """Read the user's receipt records, newest first.
 
         Args:
+            user_id: Id of the user whose receipts are read.
             limit: Maximum number of records to return.
             offset: Number of records to skip, for paging.
 

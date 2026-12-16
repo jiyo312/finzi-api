@@ -45,9 +45,11 @@ class PostgresReceiptRepository(IReceiptRepository):
             self._session.rollback()
             raise AppError("Failed to save receipt record") from exc
 
-    def get(self, receipt_id: uuid.UUID) -> ReceiptDetailResponse | None:
+    def get(self, user_id: uuid.UUID, receipt_id: uuid.UUID) -> ReceiptDetailResponse | None:
+        # Filter by owner too, so another user's receipt looks the same as a missing one
+        statement = select(Receipt).where(Receipt.id == receipt_id, Receipt.user_id == user_id)
         try:
-            receipt = self._session.get(Receipt, receipt_id)
+            receipt = self._session.scalars(statement).one_or_none()
         except SQLAlchemyError as exc:
             raise AppError("Failed to read receipt record") from exc
         if receipt is None:
@@ -60,10 +62,14 @@ class PostgresReceiptRepository(IReceiptRepository):
             created_at=receipt.created_at,
         )
 
-    def list_all(self, limit: int, offset: int) -> list[ReceiptDetailResponse]:
-        # Newest first; rows without a created_at sort last, and the id keeps paging stable
+    def list_all(
+        self, user_id: uuid.UUID, limit: int, offset: int
+    ) -> list[ReceiptDetailResponse]:
+        # Only the user's receipts, newest first; rows without a created_at sort last,
+        # and the id keeps paging stable
         statement = (
             select(Receipt)
+            .where(Receipt.user_id == user_id)
             .order_by(Receipt.created_at.desc().nullslast(), Receipt.id)
             .limit(limit)
             .offset(offset)

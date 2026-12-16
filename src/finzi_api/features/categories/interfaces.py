@@ -1,20 +1,65 @@
+import uuid
 from abc import ABC, abstractmethod
 
-from .schemas import CategoryResponse
+from .schemas import CategoryResponse, CategoryType
 
 
 class ICategoryRepository(ABC):
-    """Contract for reading the categories a transaction can belong to."""
+    """Contract for reading and changing a user's categories."""
 
     @abstractmethod
-    def list_all(self) -> list[CategoryResponse]:
-        """Read every category, sorted by name.
+    def list_all(
+        self, user_id: uuid.UUID, category_type: CategoryType | None = None
+    ) -> list[CategoryResponse]:
+        """Read the user's categories, sorted by name.
+
+        Args:
+            user_id: The user whose categories are read.
+            category_type: Only return categories of this type, or all when ``None``.
 
         Returns:
-            The categories. Empty if none have been added.
+            The categories. Empty if the user has none.
 
         Raises:
             AppError: If the categories could not be read.
+        """
+
+    @abstractmethod
+    def get(self, user_id: uuid.UUID, category_id: uuid.UUID) -> CategoryResponse | None:
+        """Find one of the user's categories.
+
+        Returns:
+            The category, or ``None`` if the user has no category with that id.
+
+        Raises:
+            AppError: If the category could not be read.
+        """
+
+    @abstractmethod
+    def create(self, user_id: uuid.UUID, category: CategoryResponse) -> None:
+        """Insert a category for the user.
+
+        Raises:
+            ConflictError: If the user already has a category with that name.
+            AppError: If the category could not be saved.
+        """
+
+    @abstractmethod
+    def update(self, user_id: uuid.UUID, category: CategoryResponse) -> None:
+        """Replace the name, type and description of one of the user's categories.
+
+        Raises:
+            ConflictError: If the user already has another category with that name.
+            AppError: If the category could not be saved.
+        """
+
+    @abstractmethod
+    def delete(self, user_id: uuid.UUID, category_id: uuid.UUID) -> None:
+        """Delete one of the user's categories.
+
+        Raises:
+            ConflictError: If transactions still use the category.
+            AppError: If the category could not be deleted.
         """
 
 

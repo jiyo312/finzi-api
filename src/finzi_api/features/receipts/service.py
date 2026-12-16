@@ -73,7 +73,9 @@ class ReceiptService:
         self._receipt_llm = receipt_llm
         self._currency_service = currency_service
 
-    def upload(self, filename: str, content_type: str, fileobj: BinaryIO) -> ReceiptResponse:
+    def upload(
+        self, user_id: uuid.UUID, filename: str, content_type: str, fileobj: BinaryIO
+    ) -> ReceiptResponse:
         # Only allow known MIME types, which also gives the file extension (415)
         extension = ALLOWED_CONTENT_TYPES.get(content_type)
         if extension is None:
@@ -91,9 +93,9 @@ class ReceiptService:
         key = _receipt_key(receipt_id, f"{UPLOADED_RECEIPT_NAME}{extension}")
         self._file_storage.save(key, io.BytesIO(data), content_type)
 
-        # Record the S3 key in the receipts table; user_id is None until users exist
+        # Record the S3 key in the receipts table, owned by the uploading user
         self._receipt_repository.create(
-            receipt_id=receipt_id, user_id=None, file_url=key, status=STATUS_UPLOADED
+            receipt_id=receipt_id, user_id=str(user_id), file_url=key, status=STATUS_UPLOADED
         )
 
         # Return the stored receipt's details, with the size in bytes
@@ -105,9 +107,11 @@ class ReceiptService:
             size=len(data),
         )
 
-    def list_all(self, limit: int, offset: int) -> list[ReceiptDetailResponse]:
-        # Newest receipts first
-        return self._receipt_repository.list_all(limit, offset)
+    def list_all(
+        self, user_id: uuid.UUID, limit: int, offset: int
+    ) -> list[ReceiptDetailResponse]:
+        # The user's receipts, newest first
+        return self._receipt_repository.list_all(user_id, limit, offset)
 
     def _resolve_currency(
         self,
@@ -145,19 +149,19 @@ class ReceiptService:
             deleted_receipts=deleted_receipts, deleted_files=deleted_files
         )
 
-    def get(self, receipt_id: uuid.UUID) -> ReceiptDetailResponse:
-        # Look the receipt up by id and return 404 when it does not exist
-        receipt = self._receipt_repository.get(receipt_id)
+    def get(self, user_id: uuid.UUID, receipt_id: uuid.UUID) -> ReceiptDetailResponse:
+        # Look the receipt up by id; 404 when it doesn't exist or belongs to another user
+        receipt = self._receipt_repository.get(user_id, receipt_id)
         if receipt is None:
             raise NotFoundError("Receipt not found")
         return receipt
 
-    def extract(self, receipt_id: uuid.UUID) -> ReceiptExtractionResponse:
+    def extract(self, user_id: uuid.UUID, receipt_id: uuid.UUID) -> ReceiptExtractionResponse:
         if self._text_extractor is None:
             raise RuntimeError("ReceiptService was built without a text extractor")
 
-        # Find the receipt (404) and allow only image files (415)
-        receipt = self.get(receipt_id)
+        # Find the user's receipt (404) and allow only image files (415)
+        receipt = self.get(user_id, receipt_id)
         if not receipt.key.lower().endswith(EXTRACTABLE_EXTENSIONS):
             raise UnsupportedMediaTypeError("Text extraction supports JPG and PNG receipts only")
 
@@ -187,13 +191,16 @@ class ReceiptService:
         )
 
     def structure(
-        self, receipt_id: uuid.UUID, default_currency_code: str | None = None
+        self,
+        user_id: uuid.UUID,
+        receipt_id: uuid.UUID,
+        default_currency_code: str | None = None,
     ) -> ReceiptStructureResponse:
         if self._receipt_llm is None or self._currency_service is None:
             raise RuntimeError("ReceiptService was built without a receipt LLM or currencies")
 
-        # Find the receipt (404) and require that its text was extracted first (400)
-        receipt = self.get(receipt_id)
+        # Find the user's receipt (404) and require that its text was extracted first (400)
+        receipt = self.get(user_id, receipt_id)
         if receipt.status not in (STATUS_EXTRACTED, STATUS_STRUCTURED):
             raise BadRequestError("Extract the receipt text before structuring it")
 

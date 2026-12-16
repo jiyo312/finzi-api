@@ -3,32 +3,105 @@ import uuid
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from finzi_api.core.errors import AppError
+from finzi_api.core.errors import AppError, ConflictError
 from finzi_api.infrastructure.llm.OpenAIClient import OpenAIClient
 
 from .interfaces import ICategorizer, ICategoryRepository
 from .models import Category
-from .schemas import CategoryResponse
+from .schemas import CategoryResponse, CategoryType
+
+
+def _to_response(row: Category) -> CategoryResponse:
+    return CategoryResponse(
+        id=row.id, name=row.name, type=row.type, description=row.description
+    )
 
 
 class PostgresCategoryRepository(ICategoryRepository):
-    """Reads categories from the Postgres ``categories`` table."""
+    """Stores each user's categories in the Postgres ``categories`` table."""
 
     def __init__(self, session: Session):
         self._session = session
 
-    def list_all(self) -> list[CategoryResponse]:
+    def _find(self, user_id: uuid.UUID, category_id: uuid.UUID) -> Category | None:
+        # Filter by owner too, so another user's category looks the same as a missing one
+        return self._session.scalars(
+            select(Category).where(Category.id == category_id, Category.user_id == user_id)
+        ).one_or_none()
+
+    def list_all(
+        self, user_id: uuid.UUID, category_type: CategoryType | None = None
+    ) -> list[CategoryResponse]:
+        statement = select(Category).where(Category.user_id == user_id)
+        if category_type is not None:
+            statement = statement.where(Category.type == category_type)
         try:
-            rows = self._session.scalars(select(Category).order_by(Category.name)).all()
+            rows = self._session.scalars(statement.order_by(Category.name)).all()
         except SQLAlchemyError as exc:
             raise AppError("Failed to read categories") from exc
-        return [
-            CategoryResponse(id=row.id, name=row.name, description=row.description)
-            for row in rows
-        ]
+        return [_to_response(row) for row in rows]
+
+    def get(self, user_id: uuid.UUID, category_id: uuid.UUID) -> CategoryResponse | None:
+        try:
+            row = self._find(user_id, category_id)
+        except SQLAlchemyError as exc:
+            raise AppError("Failed to read category") from exc
+        return _to_response(row) if row else None
+
+    def create(self, user_id: uuid.UUID, category: CategoryResponse) -> None:
+        row = Category(
+            id=category.id,
+            user_id=user_id,
+            name=category.name,
+            type=category.type,
+            description=category.description,
+        )
+        try:
+            self._session.add(row)
+            self._session.commit()
+        except IntegrityError as exc:
+            # The unique (user_id, name) constraint failed
+            self._session.rollback()
+            raise ConflictError(f"You already have a category named {category.name}") from exc
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise AppError("Failed to save category") from exc
+
+    def update(self, user_id: uuid.UUID, category: CategoryResponse) -> None:
+        try:
+            row = self._find(user_id, category.id)
+            if row is None:
+                raise AppError("Category disappeared during the update")
+            row.name = category.name
+            row.type = category.type
+            row.description = category.description
+            self._session.commit()
+        except IntegrityError as exc:
+            self._session.rollback()
+            raise ConflictError(f"You already have a category named {category.name}") from exc
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise AppError("Failed to save category") from exc
+
+    def delete(self, user_id: uuid.UUID, category_id: uuid.UUID) -> None:
+        try:
+            row = self._find(user_id, category_id)
+            if row is None:
+                return
+            self._session.delete(row)
+            self._session.commit()
+        except IntegrityError as exc:
+            # The foreign keys from transactions and transaction_items block the delete
+            self._session.rollback()
+            raise ConflictError(
+                "This category is used by transactions. Move them to another category first."
+            ) from exc
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise AppError("Failed to delete category") from exc
 
 
 class _CategoryChoice(BaseModel):

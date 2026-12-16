@@ -66,7 +66,7 @@ async def google_callback(
     session = await run_in_threadpool(session_service.create_for_user, user.id)
 
     response = RedirectResponse(
-        url=f"{FRONTEND_URL}/transactions",
+        url=f"{FRONTEND_URL}/dashboard",
         status_code=302,
     )
 

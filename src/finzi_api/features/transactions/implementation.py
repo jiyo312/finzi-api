@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 from finzi_api.core.errors import AppError, BadRequestError
 from finzi_api.features.categories.models import Category
 from finzi_api.features.currencies.models import Currency
+from finzi_api.features.receipts.models import Receipt
 
 from .interfaces import ITransactionRepository
 from .models import Transaction, TransactionItem
@@ -53,13 +54,23 @@ class PostgresTransactionRepository(ITransactionRepository):
             self._session.rollback()
             raise AppError("Failed to save transaction") from exc
 
-    def list_all(self, limit: int, offset: int) -> list[TransactionResponse]:
-        # Newest first by transaction date; the id keeps paging stable. The items are
-        # loaded with one extra query, and the category name comes from a join.
+    def list_all(
+        self, user_id: uuid.UUID, limit: int, offset: int
+    ) -> list[TransactionResponse]:
+        # Only the user's transactions, newest first by transaction date; the id keeps
+        # paging stable. The items are loaded with one extra query, and the category
+        # name comes from a join.
         statement = (
-            select(Transaction, Category.name, Currency.currency_code, Currency.currency_symbol)
+            select(
+                Transaction,
+                Category.name,
+                Category.type,
+                Currency.currency_code,
+                Currency.currency_symbol,
+            )
             .join(Category, Category.id == Transaction.category_id)
             .join(Currency, Currency.id == Transaction.currency_id)
+            .where(Transaction.user_id == user_id)
             .options(selectinload(Transaction.items))
             .order_by(Transaction.transaction_date.desc(), Transaction.id)
             .limit(limit)
@@ -75,6 +86,7 @@ class PostgresTransactionRepository(ITransactionRepository):
                 receipt_id=transaction.receipt_id,
                 category_id=transaction.category_id,
                 category_name=category_name,
+                category_type=category_type,
                 currency_id=transaction.currency_id,
                 currency_code=currency_code,
                 currency_symbol=currency_symbol,
@@ -94,5 +106,15 @@ class PostgresTransactionRepository(ITransactionRepository):
                     for item in transaction.items
                 ],
             )
-            for transaction, category_name, currency_code, currency_symbol in rows
+            for transaction, category_name, category_type, currency_code, currency_symbol in rows
         ]
+
+    def receipt_belongs_to(self, user_id: uuid.UUID, receipt_id: uuid.UUID) -> bool:
+        try:
+            found = self._session.scalar(
+                select(Receipt.id).where(Receipt.id == receipt_id, Receipt.user_id == user_id)
+            )
+        except SQLAlchemyError as exc:
+            raise AppError("Failed to read receipt") from exc
+        return found is not None
+

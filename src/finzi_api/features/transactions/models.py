@@ -19,7 +19,10 @@ class Transaction(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     # TODO: make non-nullable once users and authentication exist
     user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
-    receipt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("receipts.id"), nullable=False)
+    # None for a transaction entered by hand
+    receipt_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("receipts.id"), nullable=True
+    )
     category_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("categories.id"), nullable=False)
     currency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("currencies.id"), nullable=False)
     currency_inference_reason: Mapped[str] = mapped_column(Text, nullable=False)

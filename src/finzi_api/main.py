@@ -11,6 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from finzi_api.config import get_settings
 from finzi_api.core.authentication.dependencies import get_current_user_id
 from finzi_api.core.error_handlers import register_error_handlers
+from finzi_api.features.analytics.route import router as analytics_router
 from finzi_api.features.categories.route import router as categories_router
 from finzi_api.features.currencies.route import router as currencies_router
 from finzi_api.features.receipts.route import router as receipts_router
@@ -75,4 +76,5 @@ app.include_router(
 )
 app.include_router(categories_router, prefix="/api/v1", dependencies=_require_session)
 app.include_router(currencies_router, prefix="/api/v1", dependencies=_require_session)
+app.include_router(analytics_router, prefix="/api/v1", dependencies=_require_session)
 app.include_router(authentication_router, prefix="")

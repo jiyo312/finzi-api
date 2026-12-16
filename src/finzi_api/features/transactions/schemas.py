@@ -4,6 +4,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
+from finzi_api.features.categories.schemas import CategoryType
+
 
 class TransactionItemCreate(BaseModel):
     item_name: str = Field(min_length=1, max_length=255)
@@ -15,12 +17,15 @@ class TransactionItemCreate(BaseModel):
 
 
 class TransactionCreate(BaseModel):
-    # No category here: the API chooses it from the categories table when saving
-    receipt_id: uuid.UUID
+    # The receipt the transaction was read from, or None for one entered by hand
+    receipt_id: uuid.UUID | None = None
+    # One of the user's categories. When it's missing, the LLM chooses one of the user's
+    # expense categories from the merchant and items.
+    category_id: uuid.UUID | None = None
     # The currency of every amount, from the currencies table. The user can change the one
     # the receipt suggested, so this is what the user confirmed.
     currency_id: uuid.UUID
-    # How the currency was detected, or that the user changed it
+    # How the currency was detected, or that the user chose it
     currency_inference_reason: str = Field(min_length=1, max_length=500)
     merchant: str = Field(min_length=1, max_length=255)
     transaction_date: date
@@ -38,10 +43,12 @@ class TransactionItemResponse(BaseModel):
 
 class TransactionResponse(BaseModel):
     id: uuid.UUID
-    receipt_id: uuid.UUID
+    # None for a transaction entered by hand
+    receipt_id: uuid.UUID | None
     category_id: uuid.UUID
-    # For display; not stored on the transaction (the name lives in categories)
+    # For display; not stored on the transaction (they live in categories)
     category_name: str
+    category_type: CategoryType
     currency_id: uuid.UUID
     # For display; not stored on the transaction (they live in currencies)
     currency_code: str
@@ -51,3 +58,4 @@ class TransactionResponse(BaseModel):
     transaction_date: date
     total_amount: Decimal
     items: list[TransactionItemResponse]
+

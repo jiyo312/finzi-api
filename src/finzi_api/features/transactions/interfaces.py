@@ -1,3 +1,4 @@
+import uuid
 from abc import ABC, abstractmethod
 
 from .schemas import TransactionResponse
@@ -14,7 +15,6 @@ class ITransactionRepository(ABC):
             transaction: The transaction to store. Its ``category_id``,
                 ``total_amount`` and each item's ``amount`` are already set.
             user_id: Id of the user who owns the transaction, a UUID string.
-                ``None`` until users exist.
 
         Raises:
             BadRequestError: If the receipt or a category does not exist.
@@ -22,10 +22,21 @@ class ITransactionRepository(ABC):
         """
 
     @abstractmethod
-    def list_all(self, limit: int, offset: int) -> list[TransactionResponse]:
-        """Read transactions with their items, newest first.
+    def receipt_belongs_to(self, user_id: uuid.UUID, receipt_id: uuid.UUID) -> bool:
+        """Say whether the receipt exists and belongs to the user.
+
+        Raises:
+            AppError: If the receipt could not be read.
+        """
+
+    @abstractmethod
+    def list_all(
+        self, user_id: uuid.UUID, limit: int, offset: int
+    ) -> list[TransactionResponse]:
+        """Read the user's transactions with their items, newest first.
 
         Args:
+            user_id: Id of the user whose transactions are read.
             limit: Maximum number of transactions to return.
             offset: Number of transactions to skip, for paging.
 
@@ -36,3 +47,4 @@ class ITransactionRepository(ABC):
         Raises:
             AppError: If the transactions could not be read.
         """
+
