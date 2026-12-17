@@ -63,3 +63,18 @@ class IUserRepository(ABC):
             BadRequestError: If ``currency_code`` is not in the currencies table.
             AppError: If the user could not be updated.
         """
+
+    @abstractmethod
+    def delete_with_data(self, user_id: uuid.UUID) -> list[uuid.UUID] | None:
+        """Delete a user and everything that belongs to them, in one transaction.
+
+        Removes the user's transactions (and their items) and receipts, then the user. The
+        database cascades the user's categories, identities and sessions.
+
+        Returns:
+            The ids of the deleted receipts, so their files can be removed from storage, or
+            ``None`` if there is no user with this id.
+
+        Raises:
+            AppError: If the data could not be deleted. Nothing is deleted then.
+        """

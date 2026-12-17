@@ -8,6 +8,7 @@ from fastapi import APIRouter, Cookie, Depends, Request, Response, status
 from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
+from finzi_api.core.authentication.cookies import clear_session_cookie
 from finzi_api.core.security.oidc import oauth
 from finzi_api.core.sessions.dependencies import get_session_service
 from finzi_api.core.sessions.service import SESSION_LIFETIME, SessionService
@@ -93,12 +94,5 @@ async def logout(
     if session_id:
         await run_in_threadpool(session_service.end, session_id)
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
-    # The attributes must match the ones set at login, or the browser keeps the cookie
-    response.delete_cookie(
-        key="session_id",
-        httponly=True,
-        secure=True,
-        samesite="lax",
-        path="/",
-    )
+    clear_session_cookie(response)
     return response

@@ -35,14 +35,22 @@ STATUS_EXTRACTED = "extracted"
 STATUS_STRUCTURED = "structured"
 STATUS_FAILED = "failed"
 
-# Files kept per receipt under receipts/<id>/
+# Files kept per receipt under users/<user_id>/receipts/<receipt_id>/
 UPLOADED_RECEIPT_NAME = "uploaded_receipt"
 EXTRACTED_TEXT_NAME = "extracted_text.txt"
 STRUCTURED_OUTPUT_NAME = "structured_output.json"
 
 
-def _receipt_key(receipt_id: uuid.UUID | str, name: str) -> str:
-    return f"receipts/{receipt_id}/{name}"
+def _receipt_key(user_id: uuid.UUID | str, receipt_id: uuid.UUID | str, name: str) -> str:
+    # Under the owner's id, so everything a user stored can be found (and deleted) by prefix
+    return f"users/{user_id}/receipts/{receipt_id}/{name}"
+
+
+def _key_beside(receipt_key: str, name: str) -> str:
+    # A file kept next to the uploaded one. It uses the uploaded file's own folder, so a
+    # receipt uploaded under an older layout (receipts/<receipt_id>/ or
+    # receipts/<user_id>/<receipt_id>/) still works.
+    return f"{receipt_key.rsplit('/', 1)[0]}/{name}"
 
 
 # The vision extractor reads images only; PDFs would need converting to images first
@@ -88,9 +96,9 @@ class ReceiptService:
         if len(data) > MAX_RECEIPT_SIZE:
             raise PayloadTooLargeError("File exceeds the 10 MB limit")
 
-        # Save the file under a new random key: receipts/<uuid>/uploaded_receipt<extension>
+        # Save the file under a new random key: users/<user_id>/receipts/<uuid>/uploaded_receipt<extension>
         receipt_id = str(uuid.uuid4())
-        key = _receipt_key(receipt_id, f"{UPLOADED_RECEIPT_NAME}{extension}")
+        key = _receipt_key(user_id, receipt_id, f"{UPLOADED_RECEIPT_NAME}{extension}")
         self._file_storage.save(key, io.BytesIO(data), content_type)
 
         # Record the S3 key in the receipts table, owned by the uploading user
@@ -173,10 +181,10 @@ class ReceiptService:
             self._receipt_repository.update_extraction(receipt_id, STATUS_FAILED, None)
             raise
 
-        # Join the lines into one text and store it at receipts/<id>/extracted_text.txt
+        # Join the lines into one text and store it next to the uploaded file, as extracted_text.txt
         text = "\n".join(line.text for line in lines)
         self._file_storage.save(
-            _receipt_key(receipt_id, EXTRACTED_TEXT_NAME),
+            _key_beside(receipt.key, EXTRACTED_TEXT_NAME),
             io.BytesIO(text.encode("utf-8")),
             "text/plain; charset=utf-8",
         )
@@ -206,7 +214,7 @@ class ReceiptService:
 
         # Read the OCR text saved by extract and reject empty text (400)
         text = self._file_storage.load(
-            _receipt_key(receipt_id, EXTRACTED_TEXT_NAME)
+            _key_beside(receipt.key, EXTRACTED_TEXT_NAME)
         ).decode("utf-8")
         if not text.strip():
             raise BadRequestError("Receipt text is empty")
@@ -225,10 +233,10 @@ class ReceiptService:
         # default is used, and the reason says so.
         structured = self._resolve_currency(structured, currencies, default_currency_code)
 
-        # Store the structured fields at receipts/<id>/structured_output.json
+        # Store the structured fields next to the uploaded file, as structured_output.json
         # and on the receipt record as JSON, then mark the receipt "structured"
         self._file_storage.save(
-            _receipt_key(receipt_id, STRUCTURED_OUTPUT_NAME),
+            _key_beside(receipt.key, STRUCTURED_OUTPUT_NAME),
             io.BytesIO(structured.model_dump_json().encode("utf-8")),
             "application/json",
         )

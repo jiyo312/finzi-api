@@ -130,7 +130,8 @@ class S3ReceiptFileStorage(IReceiptFileStorage):
         return self._client.download(key)
 
     def delete_all(self) -> int:
-        return self._client.delete_prefix("receipts/")
+        # users/ is the current layout; receipts/ holds files stored under older layouts
+        return self._client.delete_prefix("users/") + self._client.delete_prefix("receipts/")
 
 
 _OCR_INSTRUCTIONS = (

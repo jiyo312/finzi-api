@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -24,6 +24,11 @@ _COPY_DEFAULT_CATEGORIES = text(
     "INSERT INTO categories (id, user_id, name, type, description) "
     "SELECT gen_random_uuid(), :user_id, name, type, description FROM default_categories"
 )
+
+
+_USER_RECEIPT_IDS = text("SELECT id FROM receipts WHERE user_id = :user_id")
+_DELETE_USER_TRANSACTIONS = text("DELETE FROM transactions WHERE user_id = :user_id")
+_DELETE_USER_RECEIPTS = text("DELETE FROM receipts WHERE user_id = :user_id")
 
 
 def _to_response(user: User) -> UserResponse:
@@ -110,3 +115,22 @@ class PostgresUserRepository(IUserRepository):
             self._session.rollback()
             raise AppError("Failed to create user") from exc
         return _to_response(user)
+
+    def delete_with_data(self, user_id: uuid.UUID) -> list[uuid.UUID] | None:
+        try:
+            if self._session.get(User, user_id) is None:
+                return None
+            params = {"user_id": user_id}
+            receipt_ids = list(self._session.scalars(_USER_RECEIPT_IDS, params))
+            # Transactions first: they point at the user's receipts and categories, and
+            # their items are deleted with them. Plain SQL, so the users module doesn't
+            # depend on the receipts and transactions features.
+            self._session.execute(_DELETE_USER_TRANSACTIONS, params)
+            self._session.execute(_DELETE_USER_RECEIPTS, params)
+            # Categories, identities and sessions are deleted by the database (ON DELETE CASCADE)
+            self._session.execute(delete(User).where(User.id == user_id))
+            self._session.commit()
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise AppError("Failed to delete the account") from exc
+        return receipt_ids

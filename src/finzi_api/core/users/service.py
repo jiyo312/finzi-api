@@ -1,4 +1,6 @@
+import logging
 import uuid
+from collections.abc import Callable
 
 from finzi_api.core.errors import AppError, UnauthorizedError
 
@@ -7,9 +9,18 @@ from .interfaces import IUserRepository
 from .schemas import UserResponse, UserUpdate
 
 
+logger = logging.getLogger(__name__)
+
+
 class UserService:
-    def __init__(self, user_repository: IUserRepository):
+    def __init__(
+        self,
+        user_repository: IUserRepository,
+        delete_files: Callable[[str], int] | None = None,
+    ):
         self._user_repository = user_repository
+        # Deletes every stored file whose key starts with the given prefix
+        self._delete_files = delete_files
 
     def find_or_create_by_identity(
         self,
@@ -54,3 +65,28 @@ class UserService:
         if user is None:
             raise UnauthorizedError()
         return user
+
+
+    def delete_account(self, user_id: uuid.UUID) -> None:
+        """Delete the user, all their data and their receipt files (users/<user_id>/).
+
+        The database rows are deleted first, in one transaction. Removing the files comes
+        after; if it fails, the account is still gone and the failure is only logged.
+        """
+        receipt_ids = self._user_repository.delete_with_data(user_id)
+        if receipt_ids is None:
+            raise UnauthorizedError()
+        if self._delete_files is None:
+            return
+        # Files are stored under users/<user_id>/. Receipts uploaded under older layouts are
+        # under receipts/<user_id>/ or receipts/<receipt_id>/, so those are removed as well.
+        prefixes = [
+            f"users/{user_id}/",
+            f"receipts/{user_id}/",
+            *(f"receipts/{rid}/" for rid in receipt_ids),
+        ]
+        for prefix in prefixes:
+            try:
+                self._delete_files(prefix)
+            except Exception:
+                logger.exception("Could not delete the files under %s", prefix)
