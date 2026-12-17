@@ -1,4 +1,5 @@
 import io
+import logging
 import uuid
 from typing import BinaryIO
 
@@ -10,6 +11,7 @@ from finzi_api.core.errors import (
     UnsupportedMediaTypeError,
 )
 
+from finzi_api.features.categories.service import CategoryService
 from finzi_api.features.currencies.schemas import CurrencyResponse
 from finzi_api.features.currencies.service import CurrencyService
 
@@ -26,7 +28,10 @@ from .schemas import (
     ReceiptResponse,
     ReceiptStructureResponse,
     StructuredReceipt,
+    StructuredReceiptResult,
 )
+
+logger = logging.getLogger(__name__)
 
 MAX_RECEIPT_SIZE = 10 * 1024 * 1024  # 10 MB
 
@@ -71,6 +76,7 @@ class ReceiptService:
         text_extractor: IReceiptTextExtractor | None = None,
         receipt_llm: IReceiptLLM | None = None,
         currency_service: CurrencyService | None = None,
+        category_service: CategoryService | None = None,
     ):
         # Keep the file storage, the database, the OCR, the LLM and the currencies this
         # service works through. The OCR, LLM and currency service are optional so that
@@ -80,6 +86,7 @@ class ReceiptService:
         self._text_extractor = text_extractor
         self._receipt_llm = receipt_llm
         self._currency_service = currency_service
+        self._category_service = category_service
 
     def upload(
         self, user_id: uuid.UUID, filename: str, content_type: str, fileobj: BinaryIO
@@ -147,6 +154,30 @@ class ReceiptService:
             )
         return structured.model_copy(
             update={"currency_code": fallback.currency_code, "currency_inference_reason": reason}
+        )
+
+    def _with_category(
+        self, user_id: uuid.UUID, structured: StructuredReceipt
+    ) -> StructuredReceiptResult:
+        # Ask the AI to pick one of the user's expense categories. This is only a suggestion
+        # for the review screen, so a failure here doesn't fail the receipt: the user can
+        # pick the category themselves.
+        result = StructuredReceiptResult(**structured.model_dump())
+        if self._category_service is None:
+            return result
+        try:
+            suggestion = self._category_service.suggest_for_purchase(
+                user_id, structured.merchant, [item.name for item in structured.items]
+            )
+        except AppError:
+            logger.warning("Could not suggest a category for a receipt", exc_info=True)
+            return result
+        return result.model_copy(
+            update={
+                "category_id": suggestion.category.id,
+                "category_name": suggestion.category.name,
+                "category_inference_reason": suggestion.reason,
+            }
         )
 
     def reset(self) -> ReceiptResetResponse:
@@ -244,7 +275,6 @@ class ReceiptService:
             receipt_id, STATUS_STRUCTURED, structured.model_dump(mode="json")
         )
 
-        # Return the structured receipt
-        return ReceiptStructureResponse(
-            id=receipt_id, status=STATUS_STRUCTURED, data=structured
-        )
+        # Return the structured receipt with the category the AI picked, for the user to check
+        result = self._with_category(user_id, structured)
+        return ReceiptStructureResponse(id=receipt_id, status=STATUS_STRUCTURED, data=result)

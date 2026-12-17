@@ -21,7 +21,7 @@ class TransactionService:
         currency_service: CurrencyService | None = None,
     ):
         # The category and currency services are optional so that listing transactions
-        # doesn't need an OpenAI key or the currency table
+        # doesn't need the category or currency tables
         self._transaction_repository = transaction_repository
         self._category_service = category_service
         self._currency_service = currency_service
@@ -49,14 +49,8 @@ class TransactionService:
         for item_category_id in {i.category_id for i in data.items if i.category_id}:
             self._category_service.get(user_id, item_category_id)
 
-        # The user's chosen category (404 if not theirs), or else let the LLM choose one of
-        # the user's expense categories for this purchase
-        if data.category_id is not None:
-            category = self._category_service.get(user_id, data.category_id)
-        else:
-            category = self._category_service.choose_for_purchase(
-                user_id, data.merchant, [item.item_name for item in data.items]
-            )
+        # The user's chosen category (404 if it isn't theirs)
+        category = self._category_service.get(user_id, data.category_id)
 
         # Keep each item's amount as sent: it is the reviewed line total.
         # A missing quantity is saved as 1, and the unit price is derived from

@@ -19,9 +19,9 @@ class TransactionItemCreate(BaseModel):
 class TransactionCreate(BaseModel):
     # The receipt the transaction was read from, or None for one entered by hand
     receipt_id: uuid.UUID | None = None
-    # One of the user's categories. When it's missing, the LLM chooses one of the user's
-    # expense categories from the merchant and items.
-    category_id: uuid.UUID | None = None
+    # One of the user's categories. For a receipt, the user confirms the one the AI
+    # suggested in /structure, or picks another.
+    category_id: uuid.UUID
     # The currency of every amount, from the currencies table. The user can change the one
     # the receipt suggested, so this is what the user confirmed.
     currency_id: uuid.UUID

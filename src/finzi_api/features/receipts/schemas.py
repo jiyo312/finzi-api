@@ -86,6 +86,17 @@ class StructuredReceipt(BaseModel):
         return value
 
 
+class StructuredReceiptResult(StructuredReceipt):
+    """The structured receipt returned to the review screen: the receipt fields plus the
+    category the AI picked and why. Not sent to the LLM, and not stored with the receipt."""
+
+    # None when no category could be chosen, for example when the user has no expense
+    # categories; the user then picks one while reviewing
+    category_id: uuid.UUID | None = None
+    category_name: str | None = None
+    category_inference_reason: str | None = None
+
+
 class ReceiptResetResponse(BaseModel):
     deleted_receipts: int
     deleted_files: int
@@ -95,5 +106,5 @@ class ReceiptStructureResponse(BaseModel):
     id: uuid.UUID
     status: str
     # None when structuring failed; error then holds the reason
-    data: StructuredReceipt | None = None
+    data: StructuredReceiptResult | None = None
     error: str | None = None

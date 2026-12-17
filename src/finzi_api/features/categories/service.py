@@ -3,7 +3,7 @@ import uuid
 from finzi_api.core.errors import AppError, NotFoundError
 
 from .interfaces import ICategorizer, ICategoryRepository
-from .schemas import CategoryCreate, CategoryResponse, CategoryUpdate
+from .schemas import CategoryCreate, CategoryResponse, CategorySuggestion, CategoryUpdate
 
 
 class CategoryService:
@@ -54,9 +54,9 @@ class CategoryService:
         self.get(user_id, category_id)
         self._category_repository.delete(user_id, category_id)
 
-    def choose_for_purchase(
+    def suggest_for_purchase(
         self, user_id: uuid.UUID, merchant: str, item_names: list[str]
-    ) -> CategoryResponse:
+    ) -> CategorySuggestion:
         if self._categorizer is None:
             raise RuntimeError("CategoryService was built without a categorizer")
 

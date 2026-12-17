@@ -11,7 +11,7 @@ from finzi_api.infrastructure.llm.OpenAIClient import OpenAIClient
 
 from .interfaces import ICategorizer, ICategoryRepository
 from .models import Category
-from .schemas import CategoryResponse, CategoryType
+from .schemas import CategoryResponse, CategorySuggestion, CategoryType
 
 
 def _to_response(row: Category) -> CategoryResponse:
@@ -110,6 +110,12 @@ class _CategoryChoice(BaseModel):
     category_id: uuid.UUID = Field(
         description="The id of the best matching category, copied exactly from the list"
     )
+    reason: str = Field(
+        description=(
+            "One short sentence saying why this category fits, naming the merchant or "
+            "items that pointed to it"
+        )
+    )
 
 
 _CATEGORIZE_PROMPT = ChatPromptTemplate.from_messages(
@@ -139,13 +145,15 @@ class OpenAICategorizer(ICategorizer):
 
     def choose(
         self, merchant: str, item_names: list[str], categories: list[CategoryResponse]
-    ) -> CategoryResponse:
+    ) -> CategorySuggestion:
         if not categories:
             raise AppError("No categories are available")
 
         # With a single category there is nothing to decide, so skip the LLM call
         if len(categories) == 1:
-            return categories[0]
+            return CategorySuggestion(
+                category=categories[0], reason="It is your only expense category"
+            )
 
         try:
             result = self._chain.invoke(
@@ -165,5 +173,5 @@ class OpenAICategorizer(ICategorizer):
         # Accept only an id from the list, so the LLM can't invent a category
         for category in categories:
             if category.id == result.category_id:
-                return category
+                return CategorySuggestion(category=category, reason=result.reason.strip())
         raise AppError("Failed to choose a category")

@@ -15,6 +15,13 @@ class CategoryResponse(BaseModel):
     description: str
 
 
+class CategorySuggestion(BaseModel):
+    """The category the AI chose for a purchase, and why."""
+
+    category: CategoryResponse
+    reason: str
+
+
 class CategoryCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     type: CategoryType

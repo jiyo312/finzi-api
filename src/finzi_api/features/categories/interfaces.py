@@ -1,7 +1,7 @@
 import uuid
 from abc import ABC, abstractmethod
 
-from .schemas import CategoryResponse, CategoryType
+from .schemas import CategoryResponse, CategorySuggestion, CategoryType
 
 
 class ICategoryRepository(ABC):
@@ -69,7 +69,7 @@ class ICategorizer(ABC):
     @abstractmethod
     def choose(
         self, merchant: str, item_names: list[str], categories: list[CategoryResponse]
-    ) -> CategoryResponse:
+    ) -> CategorySuggestion:
         """Pick the category that fits a purchase best.
 
         Args:
@@ -79,7 +79,8 @@ class ICategorizer(ABC):
                 one of these; a new category is never created.
 
         Returns:
-            The chosen category.
+            The chosen category and a short reason, for example ``"The items are
+            vegetables and meat, bought at a supermarket"``.
 
         Raises:
             AppError: If a category could not be chosen.
