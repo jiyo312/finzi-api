@@ -184,7 +184,7 @@ _STRUCTURE_PROMPT = ChatPromptTemplate.from_messages(
             "the total amount and the purchased items with their quantities and amounts. "
             "An item's amount is its line total (quantity times unit price), "
             "not the price of a single unit. "
-            "Return the quantity only as printed; use null when the receipt does not print one. "
+            "Return the quantity only as printed; use a JSON null (not the text \"null\") when the receipt does not print one. "
             "Also return the receipt's currency, chosen only from the allowed currencies "
             "listed below, as its code. Decide in this order: "
             "(1) a currency symbol or code printed next to the amounts in the text; "

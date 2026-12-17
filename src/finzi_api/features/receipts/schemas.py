@@ -50,6 +50,15 @@ class StructuredReceiptItem(BaseModel):
     # The line total printed on the receipt (quantity times unit price)
     amount: Money
 
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def _text_for_missing_quantity_is_none(cls, value: Any) -> Any:
+        # The LLM sometimes answers the text "null" (or "none", "n/a", or an empty string)
+        # instead of a JSON null when the receipt prints no quantity. Treat those as missing.
+        if isinstance(value, str) and value.strip().lower() in {"", "null", "none", "n/a", "-"}:
+            return None
+        return value
+
 
 class StructuredReceipt(BaseModel):
     """Receipt fields read from the OCR text. Stored as ``receipts.extracted_data``."""
