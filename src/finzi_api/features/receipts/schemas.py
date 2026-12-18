@@ -1,6 +1,6 @@
 import uuid
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, PlainSerializer, field_validator
@@ -52,11 +52,18 @@ class StructuredReceiptItem(BaseModel):
 
     @field_validator("quantity", mode="before")
     @classmethod
-    def _text_for_missing_quantity_is_none(cls, value: Any) -> Any:
-        # The LLM sometimes answers the text "null" (or "none", "n/a", or an empty string)
-        # instead of a JSON null when the receipt prints no quantity. Treat those as missing.
-        if isinstance(value, str) and value.strip().lower() in {"", "null", "none", "n/a", "-"}:
-            return None
+    def _unreadable_quantity_is_none(cls, value: Any) -> Any:
+        # The quantity is optional and only informational: the line amount is the source of
+        # truth. The LLM sometimes returns text instead of a number, such as "null", "n/a" or
+        # a pack size like "28PCS/8CS". Treat any text that isn't a plain number as missing,
+        # so one odd item doesn't fail the whole receipt.
+        if isinstance(value, str):
+            try:
+                number = Decimal(value.strip())
+            except InvalidOperation:
+                return None
+            # "NaN" and "Infinity" parse as decimals but are not quantities
+            return number if number.is_finite() else None
         return value
 
 
