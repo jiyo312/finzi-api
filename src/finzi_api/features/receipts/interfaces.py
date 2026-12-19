@@ -58,7 +58,9 @@ class IReceiptRepository(ABC):
     """Contract for persisting receipt records (metadata about uploaded files)."""
 
     @abstractmethod
-    def create(self, receipt_id: str, user_id: str | None, file_url: str, status: str) -> None:
+    def create(
+        self, receipt_id: str, user_id: str | None, file_url: str, status: str
+    ) -> None:
         """Insert a new receipt record.
 
         Args:
@@ -74,7 +76,9 @@ class IReceiptRepository(ABC):
         """
 
     @abstractmethod
-    def get(self, user_id: uuid.UUID, receipt_id: uuid.UUID) -> ReceiptDetailResponse | None:
+    def get(
+        self, user_id: uuid.UUID, receipt_id: uuid.UUID
+    ) -> ReceiptDetailResponse | None:
         """Find a receipt record by id, only if the user owns it.
 
         Args:
@@ -155,7 +159,9 @@ class IReceiptLLM(ABC):
     """Contract for turning OCR text into structured receipt fields."""
 
     @abstractmethod
-    def structure(self, text: str, currencies: list[CurrencyResponse]) -> StructuredReceipt:
+    def structure(
+        self, text: str, currencies: list[CurrencyResponse]
+    ) -> StructuredReceipt:
         """Read the merchant, date, currency, total and items from receipt text.
 
         Args:

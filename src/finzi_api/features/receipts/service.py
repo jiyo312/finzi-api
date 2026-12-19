@@ -46,7 +46,9 @@ EXTRACTED_TEXT_NAME = "extracted_text.txt"
 STRUCTURED_OUTPUT_NAME = "structured_output.json"
 
 
-def _receipt_key(user_id: uuid.UUID | str, receipt_id: uuid.UUID | str, name: str) -> str:
+def _receipt_key(
+    user_id: uuid.UUID | str, receipt_id: uuid.UUID | str, name: str
+) -> str:
     # Under the owner's id, so everything a user stored can be found (and deleted) by prefix
     return f"users/{user_id}/receipts/{receipt_id}/{name}"
 
@@ -110,7 +112,10 @@ class ReceiptService:
 
         # Record the S3 key in the receipts table, owned by the uploading user
         self._receipt_repository.create(
-            receipt_id=receipt_id, user_id=str(user_id), file_url=key, status=STATUS_UPLOADED
+            receipt_id=receipt_id,
+            user_id=str(user_id),
+            file_url=key,
+            status=STATUS_UPLOADED,
         )
 
         # Return the stored receipt's details, with the size in bytes
@@ -139,7 +144,11 @@ class ReceiptService:
 
         # Accept only a code that is in the table, so the LLM can't invent a currency
         allowed = {c.currency_code for c in currencies}
-        code = structured.currency_code.strip().upper() if structured.currency_code else None
+        code = (
+            structured.currency_code.strip().upper()
+            if structured.currency_code
+            else None
+        )
         if code in allowed:
             return structured.model_copy(update={"currency_code": code})
 
@@ -153,7 +162,10 @@ class ReceiptService:
                 f"so the default currency {fallback.currency_code} was used"
             )
         return structured.model_copy(
-            update={"currency_code": fallback.currency_code, "currency_inference_reason": reason}
+            update={
+                "currency_code": fallback.currency_code,
+                "currency_inference_reason": reason,
+            }
         )
 
     def _with_category(
@@ -195,14 +207,18 @@ class ReceiptService:
             raise NotFoundError("Receipt not found")
         return receipt
 
-    def extract(self, user_id: uuid.UUID, receipt_id: uuid.UUID) -> ReceiptExtractionResponse:
+    def extract(
+        self, user_id: uuid.UUID, receipt_id: uuid.UUID
+    ) -> ReceiptExtractionResponse:
         if self._text_extractor is None:
             raise RuntimeError("ReceiptService was built without a text extractor")
 
         # Find the user's receipt (404) and allow only image files (415)
         receipt = self.get(user_id, receipt_id)
         if not receipt.key.lower().endswith(EXTRACTABLE_EXTENSIONS):
-            raise UnsupportedMediaTypeError("Text extraction supports JPG and PNG receipts only")
+            raise UnsupportedMediaTypeError(
+                "Text extraction supports JPG and PNG receipts only"
+            )
 
         # Read the file from storage and run OCR; mark the receipt failed if OCR errors
         image = self._file_storage.load(receipt.key)
@@ -236,7 +252,9 @@ class ReceiptService:
         default_currency_code: str,
     ) -> ReceiptStructureResponse:
         if self._receipt_llm is None or self._currency_service is None:
-            raise RuntimeError("ReceiptService was built without a receipt LLM or currencies")
+            raise RuntimeError(
+                "ReceiptService was built without a receipt LLM or currencies"
+            )
 
         # Find the user's receipt (404) and require that its text was extracted first (400)
         receipt = self.get(user_id, receipt_id)
@@ -262,7 +280,9 @@ class ReceiptService:
 
         # The LLM may return no currency, or one that isn't in the table. Then the user's
         # default is used, and the reason says so.
-        structured = self._resolve_currency(structured, currencies, default_currency_code)
+        structured = self._resolve_currency(
+            structured, currencies, default_currency_code
+        )
 
         # Store the structured fields next to the uploaded file, as structured_output.json
         # and on the receipt record as JSON, then mark the receipt "structured"
@@ -277,4 +297,6 @@ class ReceiptService:
 
         # Return the structured receipt with the category the AI picked, for the user to check
         result = self._with_category(user_id, structured)
-        return ReceiptStructureResponse(id=receipt_id, status=STATUS_STRUCTURED, data=result)
+        return ReceiptStructureResponse(
+            id=receipt_id, status=STATUS_STRUCTURED, data=result
+        )

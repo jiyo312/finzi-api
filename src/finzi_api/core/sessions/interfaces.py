@@ -9,7 +9,9 @@ class ISessionStore(ABC):
     """Contract for storing application login sessions."""
 
     @abstractmethod
-    def create(self, session_id: str, user_id: uuid.UUID, expires_at: datetime) -> SessionResponse:
+    def create(
+        self, session_id: str, user_id: uuid.UUID, expires_at: datetime
+    ) -> SessionResponse:
         """Save a new session for a user.
 
         Args:

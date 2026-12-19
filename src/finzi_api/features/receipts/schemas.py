@@ -104,7 +104,8 @@ class StructuredReceipt(BaseModel):
 
 class StructuredReceiptResult(StructuredReceipt):
     """The structured receipt returned to the review screen: the receipt fields plus the
-    category the AI picked and why. Not sent to the LLM, and not stored with the receipt."""
+    category the AI picked and why. Not sent to the LLM, and not stored with the receipt.
+    """
 
     # None when no category could be chosen, for example when the user has no expense
     # categories; the user then picks one while reviewing

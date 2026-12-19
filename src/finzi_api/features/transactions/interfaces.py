@@ -47,4 +47,3 @@ class ITransactionRepository(ABC):
         Raises:
             AppError: If the transactions could not be read.
         """
-

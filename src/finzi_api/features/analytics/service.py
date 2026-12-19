@@ -10,7 +10,9 @@ class AnalyticsService:
     def __init__(self, analytics_repository: IAnalyticsRepository):
         self._analytics_repository = analytics_repository
 
-    def monthly_summary(self, user_id: uuid.UUID, year: int, month: int) -> MonthlySummary:
+    def monthly_summary(
+        self, user_id: uuid.UUID, year: int, month: int
+    ) -> MonthlySummary:
         start = date(year, month, 1)
         end = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
         rows = self._analytics_repository.totals_by_category(user_id, start, end)
@@ -23,7 +25,11 @@ class AnalyticsService:
 
         currencies = []
         for code, (symbol, categories) in by_currency.items():
-            sums = {"income": Decimal("0.00"), "expense": Decimal("0.00"), "savings": Decimal("0.00")}
+            sums = {
+                "income": Decimal("0.00"),
+                "expense": Decimal("0.00"),
+                "savings": Decimal("0.00"),
+            }
             for total in categories:
                 sums[total.category_type] += total.total
             currencies.append(

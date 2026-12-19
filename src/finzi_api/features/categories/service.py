@@ -3,7 +3,12 @@ import uuid
 from finzi_api.core.errors import AppError, NotFoundError
 
 from .interfaces import ICategorizer, ICategoryRepository
-from .schemas import CategoryCreate, CategoryResponse, CategorySuggestion, CategoryUpdate
+from .schemas import (
+    CategoryCreate,
+    CategoryResponse,
+    CategorySuggestion,
+    CategoryUpdate,
+)
 
 
 class CategoryService:

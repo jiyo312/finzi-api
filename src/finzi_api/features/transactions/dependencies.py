@@ -36,4 +36,6 @@ def get_transaction_service(
     category_service: Annotated[CategoryService, Depends(get_category_read_service)],
     currency_service: Annotated[CurrencyService, Depends(get_currency_service)],
 ) -> TransactionService:
-    return TransactionService(transaction_repository, category_service, currency_service)
+    return TransactionService(
+        transaction_repository, category_service, currency_service
+    )

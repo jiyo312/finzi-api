@@ -3,7 +3,9 @@ import uuid
 from sqlalchemy import CheckConstraint, ForeignKey, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
-from finzi_api.core.users import models as _user_models  # noqa: F401  registers the users table
+from finzi_api.core.users import (
+    models as _user_models,
+)  # noqa: F401  registers the users table
 from finzi_api.infrastructure.database.base import Base
 
 
@@ -16,7 +18,9 @@ class Category(Base):
     __tablename__ = "categories"
     __table_args__ = (
         UniqueConstraint("user_id", "name", name="uq_categories_user_id_name"),
-        CheckConstraint("type IN ('income', 'expense', 'savings')", name="categories_type_check"),
+        CheckConstraint(
+            "type IN ('income', 'expense', 'savings')", name="categories_type_check"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)

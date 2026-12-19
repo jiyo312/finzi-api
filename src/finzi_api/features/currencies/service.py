@@ -29,7 +29,9 @@ class CurrencyService:
         # The user's default currency, used when a receipt shows no currency clue
         currency = self._currency_repository.get_by_code(code.upper())
         if currency is None:
-            raise AppError(f"The default currency {code} is not in the currencies table")
+            raise AppError(
+                f"The default currency {code} is not in the currencies table"
+            )
         return currency
 
     def create(self, data: CurrencyCreate) -> CurrencyResponse:

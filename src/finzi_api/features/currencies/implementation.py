@@ -28,7 +28,9 @@ class PostgresCurrencyRepository(ICurrencyRepository):
 
     def list_all(self) -> list[CurrencyResponse]:
         try:
-            rows = self._session.scalars(select(Currency).order_by(Currency.currency_code)).all()
+            rows = self._session.scalars(
+                select(Currency).order_by(Currency.currency_code)
+            ).all()
         except SQLAlchemyError as exc:
             raise AppError("Failed to read currencies") from exc
         return [_to_response(row) for row in rows]
@@ -61,7 +63,9 @@ class PostgresCurrencyRepository(ICurrencyRepository):
             self._session.commit()
         except IntegrityError as exc:
             self._session.rollback()
-            raise ConflictError(f"Currency {currency.currency_code} already exists") from exc
+            raise ConflictError(
+                f"Currency {currency.currency_code} already exists"
+            ) from exc
         except SQLAlchemyError as exc:
             self._session.rollback()
             raise AppError("Failed to save currency") from exc
@@ -77,7 +81,9 @@ class PostgresCurrencyRepository(ICurrencyRepository):
             self._session.commit()
         except IntegrityError as exc:
             self._session.rollback()
-            raise ConflictError(f"Currency {currency.currency_code} already exists") from exc
+            raise ConflictError(
+                f"Currency {currency.currency_code} already exists"
+            ) from exc
         except SQLAlchemyError as exc:
             self._session.rollback()
             raise AppError("Failed to save currency") from exc
@@ -92,7 +98,9 @@ class PostgresCurrencyRepository(ICurrencyRepository):
         except IntegrityError as exc:
             # The foreign key from transactions.currency_id blocks the delete
             self._session.rollback()
-            raise ConflictError("Currency is in use by transactions or a user's default and can't be deleted") from exc
+            raise ConflictError(
+                "Currency is in use by transactions or a user's default and can't be deleted"
+            ) from exc
         except SQLAlchemyError as exc:
             self._session.rollback()
             raise AppError("Failed to delete currency") from exc

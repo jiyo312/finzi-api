@@ -10,7 +10,9 @@ from finzi_api.features.categories.schemas import CategoryType
 class TransactionItemCreate(BaseModel):
     item_name: str = Field(min_length=1, max_length=255)
     # Optional: receipts don't always print a quantity, so a missing one is saved as 1
-    quantity: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=3)
+    quantity: Decimal | None = Field(
+        default=None, gt=0, max_digits=10, decimal_places=3
+    )
     # The reviewed line total; the source of truth, stored as sent
     amount: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     category_id: uuid.UUID | None = None
@@ -58,4 +60,3 @@ class TransactionResponse(BaseModel):
     transaction_date: date
     total_amount: Decimal
     items: list[TransactionItemResponse]
-

@@ -13,7 +13,9 @@ logger = logging.getLogger(__name__)
 class S3Client:
     """Thin wrapper around the boto3 S3 client for one bucket."""
 
-    def __init__(self, bucket: str, region: str | None = None, endpoint_url: str | None = None):
+    def __init__(
+        self, bucket: str, region: str | None = None, endpoint_url: str | None = None
+    ):
         self._bucket = bucket
         self._client = boto3.client("s3", region_name=region, endpoint_url=endpoint_url)
 
@@ -23,7 +25,10 @@ class S3Client:
                 fileobj,
                 self._bucket,
                 key,
-                ExtraArgs={"ContentType": content_type, "ServerSideEncryption": "AES256"},
+                ExtraArgs={
+                    "ContentType": content_type,
+                    "ServerSideEncryption": "AES256",
+                },
             )
         except Exception as exc:  # boto3 raises many error types
             raise BadGatewayError("Failed to store file") from exc

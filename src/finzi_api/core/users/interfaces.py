@@ -8,7 +8,9 @@ class IUserRepository(ABC):
     """Contract for reading and creating users and their external identities."""
 
     @abstractmethod
-    def find_by_identity(self, issuer: str, provider_user_id: str) -> UserResponse | None:
+    def find_by_identity(
+        self, issuer: str, provider_user_id: str
+    ) -> UserResponse | None:
         """Find the user linked to an external identity.
 
         Args:
@@ -53,7 +55,9 @@ class IUserRepository(ABC):
         """
 
     @abstractmethod
-    def update_default_currency(self, user_id: uuid.UUID, currency_code: str) -> UserResponse | None:
+    def update_default_currency(
+        self, user_id: uuid.UUID, currency_code: str
+    ) -> UserResponse | None:
         """Set a user's default currency.
 
         Returns:

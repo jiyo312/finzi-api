@@ -32,7 +32,9 @@ class UserIdentity(Base):
     __tablename__ = "user_identities"
     __table_args__ = (
         UniqueConstraint(
-            "issuer", "provider_user_id", name="uq_user_identities_issuer_provider_user_id"
+            "issuer",
+            "provider_user_id",
+            name="uq_user_identities_issuer_provider_user_id",
         ),
     )
 

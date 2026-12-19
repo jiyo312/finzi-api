@@ -31,7 +31,9 @@ class PostgresReceiptRepository(IReceiptRepository):
     def __init__(self, session: Session):
         self._session = session
 
-    def create(self, receipt_id: str, user_id: str | None, file_url: str, status: str) -> None:
+    def create(
+        self, receipt_id: str, user_id: str | None, file_url: str, status: str
+    ) -> None:
         receipt = Receipt(
             id=uuid.UUID(receipt_id),
             user_id=uuid.UUID(user_id) if user_id else None,
@@ -45,9 +47,13 @@ class PostgresReceiptRepository(IReceiptRepository):
             self._session.rollback()
             raise AppError("Failed to save receipt record") from exc
 
-    def get(self, user_id: uuid.UUID, receipt_id: uuid.UUID) -> ReceiptDetailResponse | None:
+    def get(
+        self, user_id: uuid.UUID, receipt_id: uuid.UUID
+    ) -> ReceiptDetailResponse | None:
         # Filter by owner too, so another user's receipt looks the same as a missing one
-        statement = select(Receipt).where(Receipt.id == receipt_id, Receipt.user_id == user_id)
+        statement = select(Receipt).where(
+            Receipt.id == receipt_id, Receipt.user_id == user_id
+        )
         try:
             receipt = self._session.scalars(statement).one_or_none()
         except SQLAlchemyError as exc:
@@ -131,7 +137,9 @@ class S3ReceiptFileStorage(IReceiptFileStorage):
 
     def delete_all(self) -> int:
         # users/ is the current layout; receipts/ holds files stored under older layouts
-        return self._client.delete_prefix("users/") + self._client.delete_prefix("receipts/")
+        return self._client.delete_prefix("users/") + self._client.delete_prefix(
+            "receipts/"
+        )
 
 
 _OCR_INSTRUCTIONS = (
@@ -155,7 +163,9 @@ class OpenAIReceiptTextExtractor(IReceiptTextExtractor):
 
     def extract(self, image: bytes) -> list[ExtractedLine]:
         # Send the image inline as a base64 data URL with the transcription instructions
-        data_url = f"data:{_image_mime_type(image)};base64,{base64.b64encode(image).decode()}"
+        data_url = (
+            f"data:{_image_mime_type(image)};base64,{base64.b64encode(image).decode()}"
+        )
         message = HumanMessage(
             content=[
                 {"type": "text", "text": _OCR_INSTRUCTIONS},
@@ -185,15 +195,15 @@ _STRUCTURE_PROMPT = ChatPromptTemplate.from_messages(
             "An item's amount is its line total (quantity times unit price), "
             "not the price of a single unit. "
             "The quantity is the number of units bought, as a plain number such as 2. "
-            "Use a JSON null (not the text \"null\") when the receipt does not print "
+            'Use a JSON null (not the text "null") when the receipt does not print '
             "a count of units bought. Never take part of the item's name as its quantity. "
             "Some receipts print each item as one line: an item code (a long number), "
             "the item name, then the amount, for example "
-            "\"4800016123456 COFFEE 3IN1 TWIN PACK 89.50\". "
+            '"4800016123456 COFFEE 3IN1 TWIN PACK 89.50". '
             "When the item name is too long to fit, the receipt prints the item code and "
             "the amount on the first line and the item name alone on the next line. "
             "The OCR text may also split the code and the amount onto separate lines. "
-            "So text such as \"4800016123456\\n89.50\\nCOFFEE 3IN1 TWIN PACK\" is one "
+            'So text such as "4800016123456\\n89.50\\nCOFFEE 3IN1 TWIN PACK" is one '
             "item: the amount 89.50 belongs to the item name on the line after it. "
             "The item code is never an amount, a quantity or part of the item name. "
             "Also return the receipt's currency, chosen only from the allowed currencies "
@@ -233,7 +243,9 @@ class OpenAIReceiptStructureOutput(IReceiptLLM):
             StructuredReceipt
         )
 
-    def structure(self, text: str, currencies: list[CurrencyResponse]) -> StructuredReceipt:
+    def structure(
+        self, text: str, currencies: list[CurrencyResponse]
+    ) -> StructuredReceipt:
         try:
             result = self._chain.invoke(
                 {

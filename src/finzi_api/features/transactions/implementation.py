@@ -49,7 +49,9 @@ class PostgresTransactionRepository(ITransactionRepository):
             self._session.commit()
         except IntegrityError as exc:
             self._session.rollback()
-            raise BadRequestError("Receipt, category or currency does not exist") from exc
+            raise BadRequestError(
+                "Receipt, category or currency does not exist"
+            ) from exc
         except SQLAlchemyError as exc:
             self._session.rollback()
             raise AppError("Failed to save transaction") from exc
@@ -112,9 +114,10 @@ class PostgresTransactionRepository(ITransactionRepository):
     def receipt_belongs_to(self, user_id: uuid.UUID, receipt_id: uuid.UUID) -> bool:
         try:
             found = self._session.scalar(
-                select(Receipt.id).where(Receipt.id == receipt_id, Receipt.user_id == user_id)
+                select(Receipt.id).where(
+                    Receipt.id == receipt_id, Receipt.user_id == user_id
+                )
             )
         except SQLAlchemyError as exc:
             raise AppError("Failed to read receipt") from exc
         return found is not None
-

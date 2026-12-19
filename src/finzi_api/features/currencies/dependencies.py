@@ -17,6 +17,8 @@ def get_postgres_currency_repository(
 
 
 def get_currency_service(
-    currency_repository: Annotated[ICurrencyRepository, Depends(get_postgres_currency_repository)],
+    currency_repository: Annotated[
+        ICurrencyRepository, Depends(get_postgres_currency_repository)
+    ],
 ) -> CurrencyService:
     return CurrencyService(currency_repository)

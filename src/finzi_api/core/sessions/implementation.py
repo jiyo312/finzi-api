@@ -18,7 +18,9 @@ class PostgresSessionStore(ISessionStore):
     def __init__(self, session: Session):
         self._session = session
 
-    def create(self, session_id: str, user_id: uuid.UUID, expires_at: datetime) -> SessionResponse:
+    def create(
+        self, session_id: str, user_id: uuid.UUID, expires_at: datetime
+    ) -> SessionResponse:
         row = UserSession(session_id=session_id, user_id=user_id, expires_at=expires_at)
         try:
             self._session.add(row)
@@ -26,7 +28,9 @@ class PostgresSessionStore(ISessionStore):
         except SQLAlchemyError as exc:
             self._session.rollback()
             raise AppError("Failed to create session") from exc
-        return SessionResponse(session_id=session_id, user_id=user_id, expires_at=expires_at)
+        return SessionResponse(
+            session_id=session_id, user_id=user_id, expires_at=expires_at
+        )
 
     def find_valid(self, session_id: str) -> SessionResponse | None:
         # Compare against the database clock so expiry does not depend on the API host's clock
@@ -46,7 +50,9 @@ class PostgresSessionStore(ISessionStore):
 
     def delete(self, session_id: str) -> None:
         try:
-            self._session.execute(delete(UserSession).where(UserSession.session_id == session_id))
+            self._session.execute(
+                delete(UserSession).where(UserSession.session_id == session_id)
+            )
             self._session.commit()
         except SQLAlchemyError as exc:
             self._session.rollback()

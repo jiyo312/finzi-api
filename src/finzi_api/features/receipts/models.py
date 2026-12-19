@@ -20,4 +20,6 @@ class Receipt(Base):
     file_url: Mapped[str] = mapped_column(Text, nullable=False)
     extracted_data: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False)
-    created_at: Mapped[datetime | None] = mapped_column(DateTime, server_default=func.now())
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime, server_default=func.now()
+    )

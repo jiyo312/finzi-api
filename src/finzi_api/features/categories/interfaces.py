@@ -25,7 +25,9 @@ class ICategoryRepository(ABC):
         """
 
     @abstractmethod
-    def get(self, user_id: uuid.UUID, category_id: uuid.UUID) -> CategoryResponse | None:
+    def get(
+        self, user_id: uuid.UUID, category_id: uuid.UUID
+    ) -> CategoryResponse | None:
         """Find one of the user's categories.
 
         Returns:

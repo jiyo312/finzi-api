@@ -52,14 +52,18 @@ def get_openai_receipt_llm() -> IReceiptLLM:
 
 def get_receipt_service(
     file_storage: Annotated[IReceiptFileStorage, Depends(get_s3_file_storage)],
-    receipt_repository: Annotated[IReceiptRepository, Depends(get_postgres_receipt_repository)],
+    receipt_repository: Annotated[
+        IReceiptRepository, Depends(get_postgres_receipt_repository)
+    ],
 ) -> ReceiptService:
     return ReceiptService(file_storage, receipt_repository)
 
 
 def get_receipt_reset_service(
     file_storage: Annotated[IReceiptFileStorage, Depends(get_s3_file_storage)],
-    receipt_repository: Annotated[IReceiptRepository, Depends(get_postgres_receipt_repository)],
+    receipt_repository: Annotated[
+        IReceiptRepository, Depends(get_postgres_receipt_repository)
+    ],
 ) -> ReceiptService:
     # Hide the endpoint (404) unless ALLOW_DATA_RESET=true is set
     if not get_settings().allow_data_reset:
@@ -69,15 +73,21 @@ def get_receipt_reset_service(
 
 def get_receipt_extraction_service(
     file_storage: Annotated[IReceiptFileStorage, Depends(get_s3_file_storage)],
-    receipt_repository: Annotated[IReceiptRepository, Depends(get_postgres_receipt_repository)],
-    text_extractor: Annotated[IReceiptTextExtractor, Depends(get_openai_text_extractor)],
+    receipt_repository: Annotated[
+        IReceiptRepository, Depends(get_postgres_receipt_repository)
+    ],
+    text_extractor: Annotated[
+        IReceiptTextExtractor, Depends(get_openai_text_extractor)
+    ],
 ) -> ReceiptService:
     return ReceiptService(file_storage, receipt_repository, text_extractor)
 
 
 def get_receipt_structure_service(
     file_storage: Annotated[IReceiptFileStorage, Depends(get_s3_file_storage)],
-    receipt_repository: Annotated[IReceiptRepository, Depends(get_postgres_receipt_repository)],
+    receipt_repository: Annotated[
+        IReceiptRepository, Depends(get_postgres_receipt_repository)
+    ],
     receipt_llm: Annotated[IReceiptLLM, Depends(get_openai_receipt_llm)],
     currency_service: Annotated[CurrencyService, Depends(get_currency_service)],
     category_service: Annotated[CategoryService, Depends(get_category_service)],

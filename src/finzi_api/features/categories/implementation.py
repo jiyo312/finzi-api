@@ -29,7 +29,9 @@ class PostgresCategoryRepository(ICategoryRepository):
     def _find(self, user_id: uuid.UUID, category_id: uuid.UUID) -> Category | None:
         # Filter by owner too, so another user's category looks the same as a missing one
         return self._session.scalars(
-            select(Category).where(Category.id == category_id, Category.user_id == user_id)
+            select(Category).where(
+                Category.id == category_id, Category.user_id == user_id
+            )
         ).one_or_none()
 
     def list_all(
@@ -44,7 +46,9 @@ class PostgresCategoryRepository(ICategoryRepository):
             raise AppError("Failed to read categories") from exc
         return [_to_response(row) for row in rows]
 
-    def get(self, user_id: uuid.UUID, category_id: uuid.UUID) -> CategoryResponse | None:
+    def get(
+        self, user_id: uuid.UUID, category_id: uuid.UUID
+    ) -> CategoryResponse | None:
         try:
             row = self._find(user_id, category_id)
         except SQLAlchemyError as exc:
@@ -65,7 +69,9 @@ class PostgresCategoryRepository(ICategoryRepository):
         except IntegrityError as exc:
             # The unique (user_id, name) constraint failed
             self._session.rollback()
-            raise ConflictError(f"You already have a category named {category.name}") from exc
+            raise ConflictError(
+                f"You already have a category named {category.name}"
+            ) from exc
         except SQLAlchemyError as exc:
             self._session.rollback()
             raise AppError("Failed to save category") from exc
@@ -81,7 +87,9 @@ class PostgresCategoryRepository(ICategoryRepository):
             self._session.commit()
         except IntegrityError as exc:
             self._session.rollback()
-            raise ConflictError(f"You already have a category named {category.name}") from exc
+            raise ConflictError(
+                f"You already have a category named {category.name}"
+            ) from exc
         except SQLAlchemyError as exc:
             self._session.rollback()
             raise AppError("Failed to save category") from exc
@@ -173,5 +181,7 @@ class OpenAICategorizer(ICategorizer):
         # Accept only an id from the list, so the LLM can't invent a category
         for category in categories:
             if category.id == result.category_id:
-                return CategorySuggestion(category=category, reason=result.reason.strip())
+                return CategorySuggestion(
+                    category=category, reason=result.reason.strip()
+                )
         raise AppError("Failed to choose a category")

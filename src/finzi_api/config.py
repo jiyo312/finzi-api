@@ -41,10 +41,13 @@ def get_settings() -> Settings:
         postgres_password=os.environ.get("POSTGRES_PASSWORD", ""),
         postgres_db=os.environ.get("POSTGRES_DB", ""),
         cors_origins=[
-            o for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",") if o
+            o
+            for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",")
+            if o
         ],
         openai_api_key=os.environ.get("OPENAI_API_KEY", ""),
         openai_model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
         openai_ocr_model=os.environ.get("OPENAI_OCR_MODEL", "gpt-6-luna"),
-        allow_data_reset=os.environ.get("ALLOW_DATA_RESET", "").lower() in ("1", "true"),
+        allow_data_reset=os.environ.get("ALLOW_DATA_RESET", "").lower()
+        in ("1", "true"),
     )

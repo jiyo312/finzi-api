@@ -8,7 +8,6 @@ from finzi_api.features.currencies.service import CurrencyService
 from .interfaces import ITransactionRepository
 from .schemas import TransactionCreate, TransactionItemResponse, TransactionResponse
 
-
 CENT = Decimal("0.01")
 DEFAULT_QUANTITY = Decimal("1")
 
@@ -32,16 +31,23 @@ class TransactionService:
         # The user's transactions, newest first
         return self._transaction_repository.list_all(user_id, limit, offset)
 
-    def create(self, user_id: uuid.UUID, data: TransactionCreate) -> TransactionResponse:
+    def create(
+        self, user_id: uuid.UUID, data: TransactionCreate
+    ) -> TransactionResponse:
         if self._category_service is None or self._currency_service is None:
-            raise RuntimeError("TransactionService was built without its category or currency service")
+            raise RuntimeError(
+                "TransactionService was built without its category or currency service"
+            )
 
         # 404 if the currency doesn't exist
         currency = self._currency_service.get(data.currency_id)
 
         # The receipt, when there is one, must be the user's own (404 like a missing one)
-        if data.receipt_id is not None and not self._transaction_repository.receipt_belongs_to(
-            user_id, data.receipt_id
+        if (
+            data.receipt_id is not None
+            and not self._transaction_repository.receipt_belongs_to(
+                user_id, data.receipt_id
+            )
         ):
             raise NotFoundError("Receipt not found")
 
@@ -63,7 +69,9 @@ class TransactionService:
                     id=uuid.uuid4(),
                     item_name=item.item_name,
                     quantity=quantity,
-                    unit_price=(item.amount / quantity).quantize(CENT, rounding=ROUND_HALF_UP),
+                    unit_price=(item.amount / quantity).quantize(
+                        CENT, rounding=ROUND_HALF_UP
+                    ),
                     amount=item.amount,
                     category_id=item.category_id,
                 )

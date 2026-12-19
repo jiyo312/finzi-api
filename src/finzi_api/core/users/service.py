@@ -8,7 +8,6 @@ from .implementation import IdentityAlreadyExistsError
 from .interfaces import IUserRepository
 from .schemas import UserResponse, UserUpdate
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -65,7 +64,6 @@ class UserService:
         if user is None:
             raise UnauthorizedError()
         return user
-
 
     def delete_account(self, user_id: uuid.UUID) -> None:
         """Delete the user, all their data and their receipt files (users/<user_id>/).

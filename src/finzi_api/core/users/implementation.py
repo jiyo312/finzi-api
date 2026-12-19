@@ -46,7 +46,9 @@ class PostgresUserRepository(IUserRepository):
     def __init__(self, session: Session):
         self._session = session
 
-    def find_by_identity(self, issuer: str, provider_user_id: str) -> UserResponse | None:
+    def find_by_identity(
+        self, issuer: str, provider_user_id: str
+    ) -> UserResponse | None:
         statement = (
             select(User)
             .join(UserIdentity, UserIdentity.user_id == User.id)
@@ -68,7 +70,9 @@ class PostgresUserRepository(IUserRepository):
             raise AppError("Failed to read user") from exc
         return _to_response(user) if user else None
 
-    def update_default_currency(self, user_id: uuid.UUID, currency_code: str) -> UserResponse | None:
+    def update_default_currency(
+        self, user_id: uuid.UUID, currency_code: str
+    ) -> UserResponse | None:
         try:
             user = self._session.get(User, user_id)
             if user is None:

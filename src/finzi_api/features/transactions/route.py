@@ -23,7 +23,9 @@ def list_transactions(
     return service.list_all(user_id, limit, offset)
 
 
-@router.post("", response_model=TransactionResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "", response_model=TransactionResponse, status_code=status.HTTP_201_CREATED
+)
 def create_transaction(
     body: TransactionCreate,
     service: Annotated[TransactionService, Depends(get_transaction_service)],
