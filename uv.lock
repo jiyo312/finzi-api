@@ -557,7 +557,6 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "authlib" },
-    { name = "black" },
     { name = "boto3" },
     { name = "fastapi", extra = ["standard"] },
     { name = "httpx" },
@@ -569,10 +568,14 @@ dependencies = [
     { name = "sqlalchemy" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "black" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "authlib", specifier = ">=1.9.11" },
-    { name = "black", specifier = ">=26.12.0" },
     { name = "boto3", specifier = ">=1.44.22" },
     { name = "fastapi", extras = ["standard"], specifier = ">=0.166.0" },
     { name = "httpx", specifier = ">=0.29.0" },
@@ -583,6 +586,9 @@ requires-dist = [
     { name = "python-multipart", specifier = ">=0.0.34" },
     { name = "sqlalchemy", specifier = ">=2" },
 ]
+
+[package.metadata.requires-dev]
+dev = [{ name = "black", specifier = ">=26.12.0" }]
 
 [[package]]
 name = "googleapis-common-protos"

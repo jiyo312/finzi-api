@@ -55,3 +55,17 @@ def get_openai_ocr_client() -> OpenAIClient:
         temperature=None,
         reasoning_effort="none",
     )
+
+
+@lru_cache
+def get_openai_chat_client() -> OpenAIClient:
+    settings = get_settings()
+    if not settings.openai_api_key:
+        raise ServiceUnavailableError("LLM unavailable")
+    # Temperature is left unset because reasoning models may reject a custom value
+    return OpenAIClient(
+        settings.openai_api_key,
+        settings.openai_chat_model,
+        timeout=60.0,
+        temperature=None,
+    )

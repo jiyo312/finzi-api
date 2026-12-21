@@ -11,13 +11,13 @@ from starlette.middleware.sessions import SessionMiddleware
 from finzi_api.config import get_settings
 from finzi_api.core.authentication.dependencies import get_current_user_id
 from finzi_api.core.error_handlers import register_error_handlers
-from finzi_api.features.analytics.route import router as analytics_router
 from finzi_api.features.categories.route import router as categories_router
 from finzi_api.features.currencies.route import router as currencies_router
 from finzi_api.features.receipts.route import router as receipts_router
 from finzi_api.features.transactions.route import router as transactions_router
 from finzi_api.core.authentication.route import router as authentication_router
 from finzi_api.core.users.route import router as users_router
+from finzi_api.features.chat.route import router as chat_router
 
 logging.basicConfig(level=logging.INFO)
 
@@ -71,12 +71,10 @@ register_error_handlers(app)
 
 _require_session = [Depends(get_current_user_id)]
 
+app.include_router(authentication_router, prefix="")
 app.include_router(receipts_router, prefix="/api/v1", dependencies=_require_session)
-app.include_router(
-    transactions_router, prefix="/api/v1", dependencies=_require_session
-)
+app.include_router(transactions_router, prefix="/api/v1", dependencies=_require_session)
 app.include_router(categories_router, prefix="/api/v1", dependencies=_require_session)
 app.include_router(currencies_router, prefix="/api/v1", dependencies=_require_session)
-app.include_router(analytics_router, prefix="/api/v1", dependencies=_require_session)
 app.include_router(users_router, prefix="/api/v1", dependencies=_require_session)
-app.include_router(authentication_router, prefix="")
+app.include_router(chat_router, prefix="/api/v1", dependencies=_require_session)

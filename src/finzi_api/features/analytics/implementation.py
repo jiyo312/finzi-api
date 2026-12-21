@@ -1,7 +1,8 @@
 import uuid
 from datetime import date
+from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -66,4 +67,38 @@ class PostgresAnalyticsRepository(IAnalyticsRepository):
                 ),
             )
             for code, symbol, category_id, name, category_type, amount in rows
+        ]
+
+    def monthly_expense_totals(
+        self, user_id: uuid.UUID, start: date, end: date
+    ) -> list[tuple[date, str, str, Decimal, int]]:
+        # One row per month and currency, summed and counted in the database.
+        # date_trunc returns a timestamp, so it is cast back to the month's first day.
+        month = cast(func.date_trunc("month", Transaction.transaction_date), Date)
+        statement = (
+            select(
+                month,
+                Currency.currency_code,
+                Currency.currency_symbol,
+                func.sum(Transaction.total_amount),
+                func.count(),
+            )
+            .join(Category, Category.id == Transaction.category_id)
+            .join(Currency, Currency.id == Transaction.currency_id)
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.transaction_date >= start,
+                Transaction.transaction_date < end,
+                Category.type == "expense",
+            )
+            .group_by(month, Currency.currency_code, Currency.currency_symbol)
+            .order_by(Currency.currency_code, month)
+        )
+        try:
+            rows = self._session.execute(statement).all()
+        except SQLAlchemyError as exc:
+            raise AppError("Failed to read monthly expense totals") from exc
+        return [
+            (month_start, code, symbol, total, count)
+            for month_start, code, symbol, total, count in rows
         ]
