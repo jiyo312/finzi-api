@@ -1,9 +1,12 @@
+import logging
 import uuid
 from typing import Annotated
 
+from langchain.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langchain.tools import BaseTool, tool
 from pydantic import Field
 
+from finzi_api.core.errors import NotFoundError
 from finzi_api.features.analytics.schemas import (
     ExpenseBreakdown,
     FinancialSummary,
@@ -12,8 +15,15 @@ from finzi_api.features.analytics.schemas import (
 )
 from finzi_api.features.analytics.service import AnalyticsService
 
-from .interfaces import IAgent
-from .schemas import ChatResponse
+from .interfaces import IAgent, IConversationRepository
+from .schemas import (
+    ChatResponse,
+    ConversationCreate,
+    ConversationResponse,
+    StoredMessage,
+)
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """
 You are a helpful financial assistant. 
@@ -50,25 +60,116 @@ CURRENCY_NOTE = (
 )
 
 
+def _to_langchain(message: StoredMessage) -> AnyMessage:
+    # Turns a saved message into the message type the agent takes
+    if message.role == "human":
+        return HumanMessage(message.content)
+
+    if message.role == "ai" and message.tool_calls:
+        # Not the final answer: only the tool calls are replayed, with no content
+        return AIMessage("", tool_calls=message.tool_calls)
+
+    if message.role == "tool":
+        return ToolMessage(
+            message.content,
+            tool_call_id=message.tool_call_id or "",
+            name=message.tool_name,
+        )
+
+    # An AI message without tool calls is the final answer
+    return AIMessage(message.content)
+
+
+def _to_stored(message: AnyMessage, response: ChatResponse) -> StoredMessage:
+    # Turns a message the agent produced into the form saved in the messages table
+    if isinstance(message, ToolMessage):
+        return StoredMessage(
+            role="tool",
+            content=message.text,
+            tool_call_id=message.tool_call_id,
+            tool_name=message.name,
+        )
+    if isinstance(message, AIMessage):
+        tool_calls = [dict(call) for call in message.tool_calls]
+        if tool_calls:
+            # A message that asks for tools keeps only the calls, not its content (the
+            # reasoning and function_call blocks); the calls are enough to replay it
+            return StoredMessage(role="ai", content="", tool_calls=tool_calls)
+        # An AI message without tool calls is the final answer. Its content is the
+        # structured response as JSON, so a table or chart isn't lost when the
+        # conversation is read again.
+        return StoredMessage(role="ai", content=response.model_dump_json())
+    raise ValueError(f"Unexpected message type {type(message).__name__}")
+
+
 class AgentService:
-    def __init__(self, agent: IAgent, analytics: AnalyticsService):
+    def __init__(
+        self,
+        agent: IAgent,
+        analytics: AnalyticsService,
+        conversation_repository: IConversationRepository,
+    ):
         self._agent = agent
         self._analytics = analytics
+        self._conversation_repository = conversation_repository
 
-    def chat(self, user_id: uuid.UUID, question: str) -> ChatResponse:
-        """Answer the user's question about their money.
+    def chat(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, content: str
+    ) -> ChatResponse:
+        """Answer the user's message in a conversation and save both messages.
 
         Args:
             user_id: The signed-in user. The tools only read this user's data.
-            question: The question as the user typed it.
+            conversation_id: The conversation the message belongs to.
+            content: The message as the user typed it.
 
         Returns:
             The answer as plain text, with an optional table or chart.
 
         Raises:
+            NotFoundError: If the conversation doesn't exist or isn't the user's.
             BadGatewayError: If the model could not be reached or gave no answer.
         """
-        return self._agent.ask(SYSTEM_PROMPT, question, self._tools(user_id))
+        repository = self._conversation_repository
+
+        # 1. Only the owner may add to a conversation. A missing one and someone
+        # else's look the same, so ids can't be probed.
+        if not repository.belongs_to(user_id, conversation_id):
+            raise NotFoundError("Conversation not found")
+
+        # 2. Save the question first, so it is kept even if the model fails
+        repository.add_message(
+            conversation_id, StoredMessage(role="human", content=content)
+        )
+
+        # 3. The whole conversation, including the question just saved
+        history = repository.list_messages(conversation_id)
+        logger.info(
+            "History of conversation %s: %s of %s, fields %s\n%r",
+            conversation_id,
+            type(history).__name__,
+            StoredMessage.__name__,
+            list(StoredMessage.model_fields),
+            history,
+        )
+
+        # 4. The agent answers with the conversation as context
+        answer = self._agent.ask(
+            SYSTEM_PROMPT,
+            [_to_langchain(message) for message in history],
+            self._tools(user_id),
+        )
+
+        # 5. Save what the agent added, in order: the AI messages that asked for tools,
+        # the tool results, and the final AI message. The final one holds the whole
+        # response, so a table or chart isn't lost when the conversation is read again.
+        for message in answer.messages:
+            repository.add_message(
+                conversation_id, _to_stored(message, answer.response)
+            )
+
+        # 6. Return the response
+        return answer.response
 
     def _tools(self, user_id: uuid.UUID) -> list[BaseTool]:
         # The tools are built per call so they capture user_id from the session. The
@@ -134,3 +235,18 @@ class AgentService:
             get_expenses_by_category,
             compare_monthly_spending,
         ]
+
+
+class ConversationService:
+    def __init__(self, conversation_repository: IConversationRepository):
+        self._conversation_repository = conversation_repository
+
+    def create(
+        self, user_id: uuid.UUID, data: ConversationCreate
+    ) -> ConversationResponse:
+        conversation = ConversationResponse(id=uuid.uuid4(), title=data.title)
+        self._conversation_repository.create(conversation, user_id)
+        return conversation
+
+    def list_all(self, user_id: uuid.UUID) -> list[ConversationResponse]:
+        return self._conversation_repository.list_all(user_id)

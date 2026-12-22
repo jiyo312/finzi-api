@@ -25,7 +25,7 @@ class Settings:
     openai_model: str
     # Vision model that reads the text from receipt images in /extract
     openai_ocr_model: str
-    # Model behind the Ask Finzi chat agent in /chat
+    # Model behind the Ask Finzi chat agent in /conversations/{id}/messages
     openai_chat_model: str
     # Enables the destructive DELETE /receipts/all endpoint; keep off outside testing
     allow_data_reset: bool = False

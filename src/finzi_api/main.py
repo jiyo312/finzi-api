@@ -17,7 +17,7 @@ from finzi_api.features.receipts.route import router as receipts_router
 from finzi_api.features.transactions.route import router as transactions_router
 from finzi_api.core.authentication.route import router as authentication_router
 from finzi_api.core.users.route import router as users_router
-from finzi_api.features.chat.route import router as chat_router
+from finzi_api.features.conversations.route import router as conversations_router
 
 logging.basicConfig(level=logging.INFO)
 
@@ -77,4 +77,4 @@ app.include_router(transactions_router, prefix="/api/v1", dependencies=_require_
 app.include_router(categories_router, prefix="/api/v1", dependencies=_require_session)
 app.include_router(currencies_router, prefix="/api/v1", dependencies=_require_session)
 app.include_router(users_router, prefix="/api/v1", dependencies=_require_session)
-app.include_router(chat_router, prefix="/api/v1", dependencies=_require_session)
+app.include_router(conversations_router, prefix="/api/v1", dependencies=_require_session)

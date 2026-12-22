@@ -1,0 +1,51 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, status
+
+from finzi_api.core.authentication.dependencies import get_current_user_id
+
+from .dependencies import get_agent_service, get_conversation_service
+from .schemas import (
+    ChatRequest,
+    ChatResponse,
+    ConversationCreate,
+    ConversationResponse,
+)
+from .service import AgentService, ConversationService
+
+router = APIRouter(tags=["conversations"])
+
+
+@router.post("/conversations/{conversation_id}/messages", response_model=ChatResponse)
+def ask_llm(
+    conversation_id: uuid.UUID,
+    body: ChatRequest,
+    service: Annotated[AgentService, Depends(get_agent_service)],
+    # The signed-in user; the agent only reads this user's data
+    user_id: Annotated[uuid.UUID, Depends(get_current_user_id)],
+) -> ChatResponse:
+    # The answer as text, plus a table or chart when it helps
+    return service.chat(user_id, conversation_id, body.content)
+
+
+@router.post(
+    "/conversations",
+    response_model=ConversationResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_conversation(
+    body: ConversationCreate,
+    service: Annotated[ConversationService, Depends(get_conversation_service)],
+    user_id: Annotated[uuid.UUID, Depends(get_current_user_id)],
+) -> ConversationResponse:
+    return service.create(user_id, body)
+
+
+@router.get("/conversations", response_model=list[ConversationResponse])
+def list_conversations(
+    service: Annotated[ConversationService, Depends(get_conversation_service)],
+    user_id: Annotated[uuid.UUID, Depends(get_current_user_id)],
+) -> list[ConversationResponse]:
+    # All of the user's conversations
+    return service.list_all(user_id)

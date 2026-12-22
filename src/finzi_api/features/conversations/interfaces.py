@@ -1,0 +1,82 @@
+import uuid
+from abc import ABC, abstractmethod
+
+from langchain.messages import AnyMessage
+from langchain.tools import BaseTool
+
+from .schemas import AgentAnswer, ConversationResponse, StoredMessage
+
+
+class IAgent(ABC):
+    """Contract for an LLM agent that answers a question and may call tools to do it."""
+
+    @abstractmethod
+    def ask(
+        self, system_prompt: str, messages: list[AnyMessage], tools: list[BaseTool]
+    ) -> AgentAnswer:
+        """Answer the last message of a conversation.
+
+        Args:
+            system_prompt: Instructions for the model.
+            messages: The conversation so far, oldest first, ending with the user's
+                question.
+            tools: The tools the model may call while answering.
+
+        Returns:
+            The answer as plain text with an optional table or chart, and the messages
+            the agent added to the conversation.
+
+        Raises:
+            BadGatewayError: If the model could not be reached or gave no answer.
+        """
+
+
+class IConversationRepository(ABC):
+    """Contract for persisting conversations."""
+
+    @abstractmethod
+    def create(self, conversation: ConversationResponse, user_id: uuid.UUID) -> None:
+        """Insert a conversation owned by the user.
+
+        Raises:
+            AppError: If the conversation could not be saved.
+        """
+
+    @abstractmethod
+    def list_all(self, user_id: uuid.UUID) -> list[ConversationResponse]:
+        """Read all the user's conversations.
+
+        Args:
+            user_id: Id of the user whose conversations are read.
+
+        Returns:
+            The conversations, empty if the user has none.
+
+        Raises:
+            AppError: If the conversations could not be read.
+        """
+
+    @abstractmethod
+    def belongs_to(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> bool:
+        """Say whether the conversation exists and belongs to the user.
+
+        Raises:
+            AppError: If the conversation could not be read.
+        """
+
+    @abstractmethod
+    def add_message(self, conversation_id: uuid.UUID, message: StoredMessage) -> None:
+        """Append a message to the end of the conversation, in one commit.
+
+        Raises:
+            ConflictError: If another message took the same position at the same time.
+            AppError: If the message could not be saved.
+        """
+
+    @abstractmethod
+    def list_messages(self, conversation_id: uuid.UUID) -> list[StoredMessage]:
+        """Read every message of the conversation, oldest first.
+
+        Raises:
+            AppError: If the messages could not be read.
+        """

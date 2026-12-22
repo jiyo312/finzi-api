@@ -1,4 +1,8 @@
-from typing import Literal
+import uuid
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from langchain.messages import AnyMessage
 
 from pydantic import BaseModel, Field
 
@@ -49,7 +53,7 @@ class BarChartBlock(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    message: str
+    content: str
 
 
 class ChatResponse(BaseModel):
@@ -61,3 +65,35 @@ class ChatResponse(BaseModel):
         description="A visual that shows the answer's numbers, or null when plain text "
         "is enough"
     )
+
+
+class ConversationCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+
+
+class ConversationResponse(BaseModel):
+    id: uuid.UUID
+    title: str | None
+
+
+class StoredMessage(BaseModel):
+    """One message of a conversation, as saved in the messages table."""
+
+    role: Literal["human", "ai", "tool"]
+    content: str
+    # On a tool message: the tool call it answers and the tool that ran
+    tool_call_id: str | None = None
+    tool_name: str | None = None
+    # On an ai message: the tool calls it requested, as LangChain dicts
+    # ({"name", "args", "id"})
+    tool_calls: list[dict[str, Any]] | None = None
+
+
+@dataclass
+class AgentAnswer:
+    """What the agent produced for one question."""
+
+    response: ChatResponse
+    # The messages the agent added, oldest first: AI messages (some asking for tool
+    # calls), the tool results, and the final AI message
+    messages: list[AnyMessage]
