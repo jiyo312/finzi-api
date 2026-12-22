@@ -11,6 +11,7 @@ from .schemas import (
     ChatResponse,
     ConversationCreate,
     ConversationResponse,
+    ConversationUpdate,
     MessageResponse,
 )
 from .service import AgentService, ConversationService
@@ -50,6 +51,29 @@ def list_conversations(
 ) -> list[ConversationResponse]:
     # All of the user's conversations
     return service.list_all(user_id)
+
+
+@router.patch("/conversations/{conversation_id}", response_model=ConversationResponse)
+def rename_conversation(
+    conversation_id: uuid.UUID,
+    body: ConversationUpdate,
+    service: Annotated[ConversationService, Depends(get_conversation_service)],
+    user_id: Annotated[uuid.UUID, Depends(get_current_user_id)],
+) -> ConversationResponse:
+    # Changes the title; 404 if not the user's conversation
+    return service.rename(user_id, conversation_id, body)
+
+
+@router.delete(
+    "/conversations/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def delete_conversation(
+    conversation_id: uuid.UUID,
+    service: Annotated[ConversationService, Depends(get_conversation_service)],
+    user_id: Annotated[uuid.UUID, Depends(get_current_user_id)],
+) -> None:
+    # Deletes the conversation and its messages; 404 if not the user's
+    service.delete(user_id, conversation_id)
 
 
 @router.get(

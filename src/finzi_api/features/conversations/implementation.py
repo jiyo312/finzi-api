@@ -64,6 +64,43 @@ class PostgresConversationRepository(IConversationRepository):
             self._session.rollback()
             raise AppError("Failed to save conversation") from exc
 
+    def _find(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID
+    ) -> Conversation | None:
+        # The user's conversation, or None if there is none with that id
+        return self._session.scalar(
+            select(Conversation).where(
+                Conversation.id == conversation_id, Conversation.user_id == user_id
+            )
+        )
+
+    def rename(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, title: str
+    ) -> bool:
+        try:
+            row = self._find(user_id, conversation_id)
+            if row is None:
+                return False
+            row.title = title
+            self._session.commit()
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise AppError("Failed to rename conversation") from exc
+        return True
+
+    def delete(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> bool:
+        try:
+            row = self._find(user_id, conversation_id)
+            if row is None:
+                return False
+            # The messages are removed by the database (ON DELETE CASCADE)
+            self._session.delete(row)
+            self._session.commit()
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            raise AppError("Failed to delete conversation") from exc
+        return True
+
     def list_all(self, user_id: uuid.UUID) -> list[ConversationResponse]:
         # Only the user's conversations. The table has no timestamp yet, so the id
         # gives a stable order.

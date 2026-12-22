@@ -43,6 +43,30 @@ class IConversationRepository(ABC):
         """
 
     @abstractmethod
+    def rename(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, title: str
+    ) -> bool:
+        """Change the title of the user's conversation.
+
+        Returns:
+            False if the conversation doesn't exist or isn't the user's.
+
+        Raises:
+            AppError: If the title could not be saved.
+        """
+
+    @abstractmethod
+    def delete(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> bool:
+        """Delete the user's conversation together with its messages.
+
+        Returns:
+            False if the conversation doesn't exist or isn't the user's.
+
+        Raises:
+            AppError: If the conversation could not be deleted.
+        """
+
+    @abstractmethod
     def list_all(self, user_id: uuid.UUID) -> list[ConversationResponse]:
         """Read all the user's conversations.
 

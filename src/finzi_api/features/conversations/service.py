@@ -20,6 +20,7 @@ from .schemas import (
     ChatResponse,
     ConversationCreate,
     ConversationResponse,
+    ConversationUpdate,
     MessageResponse,
     StoredMessage,
 )
@@ -251,6 +252,21 @@ class ConversationService:
 
     def list_all(self, user_id: uuid.UUID) -> list[ConversationResponse]:
         return self._conversation_repository.list_all(user_id)
+
+    def rename(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, data: ConversationUpdate
+    ) -> ConversationResponse:
+        """Raises NotFoundError if the conversation doesn't exist or isn't the user's."""
+        if not self._conversation_repository.rename(
+            user_id, conversation_id, data.title
+        ):
+            raise NotFoundError("Conversation not found")
+        return ConversationResponse(id=conversation_id, title=data.title)
+
+    def delete(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
+        """Raises NotFoundError if the conversation doesn't exist or isn't the user's."""
+        if not self._conversation_repository.delete(user_id, conversation_id):
+            raise NotFoundError("Conversation not found")
 
     def list_messages(
         self, user_id: uuid.UUID, conversation_id: uuid.UUID
