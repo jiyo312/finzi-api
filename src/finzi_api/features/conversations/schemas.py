@@ -1,5 +1,6 @@
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Literal
 
 from langchain.messages import AnyMessage
@@ -79,6 +80,9 @@ class ConversationResponse(BaseModel):
 class StoredMessage(BaseModel):
     """One message of a conversation, as saved in the messages table."""
 
+    # Set when the message is read from the table, not when it is saved
+    id: uuid.UUID | None = None
+    created_at: datetime | None = None
     role: Literal["human", "ai", "tool"]
     content: str
     # On a tool message: the tool call it answers and the tool that ran
@@ -97,3 +101,15 @@ class AgentAnswer:
     # The messages the agent added, oldest first: AI messages (some asking for tool
     # calls), the tool results, and the final AI message
     messages: list[AnyMessage]
+
+
+class MessageResponse(BaseModel):
+    """A message shown in the chat: what the user asked or what Finzi answered."""
+
+    id: uuid.UUID
+    role: Literal["human", "ai"]
+    # The text of the message; for an ai message, the answer
+    content: str
+    # The table or chart of an ai message, if it had one
+    visual: TableBlock | PieChartBlock | BarChartBlock | None = None
+    created_at: datetime

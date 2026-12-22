@@ -20,6 +20,7 @@ from .schemas import (
     ChatResponse,
     ConversationCreate,
     ConversationResponse,
+    MessageResponse,
     StoredMessage,
 )
 
@@ -250,3 +251,43 @@ class ConversationService:
 
     def list_all(self, user_id: uuid.UUID) -> list[ConversationResponse]:
         return self._conversation_repository.list_all(user_id)
+
+    def list_messages(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID
+    ) -> list[MessageResponse]:
+        """Read what was said in a conversation, oldest first.
+
+        Tool messages and AI messages without content (the ones that only ask for
+        tool calls) are left out, since the user never saw them.
+
+        Raises:
+            NotFoundError: If the conversation doesn't exist or isn't the user's.
+        """
+        repository = self._conversation_repository
+        if not repository.belongs_to(user_id, conversation_id):
+            raise NotFoundError("Conversation not found")
+
+        messages = []
+        for stored in repository.list_messages(conversation_id):
+            if stored.role == "tool" or not stored.content.strip():
+                continue
+            # A saved ai message is a ChatResponse as JSON; show its text and visual
+            content, visual = stored.content, None
+            if stored.role == "ai":
+                try:
+                    response = ChatResponse.model_validate_json(stored.content)
+                    content, visual = response.answer, response.visual
+                except ValueError:
+                    pass
+            # id and created_at are always set on a message read from the table
+            assert stored.id is not None and stored.created_at is not None
+            messages.append(
+                MessageResponse(
+                    id=stored.id,
+                    role=stored.role,
+                    content=content,
+                    visual=visual,
+                    created_at=stored.created_at,
+                )
+            )
+        return messages

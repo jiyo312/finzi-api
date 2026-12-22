@@ -11,6 +11,7 @@ from .schemas import (
     ChatResponse,
     ConversationCreate,
     ConversationResponse,
+    MessageResponse,
 )
 from .service import AgentService, ConversationService
 
@@ -49,3 +50,16 @@ def list_conversations(
 ) -> list[ConversationResponse]:
     # All of the user's conversations
     return service.list_all(user_id)
+
+
+@router.get(
+    "/conversations/{conversation_id}/messages",
+    response_model=list[MessageResponse],
+)
+def list_messages(
+    conversation_id: uuid.UUID,
+    service: Annotated[ConversationService, Depends(get_conversation_service)],
+    user_id: Annotated[uuid.UUID, Depends(get_current_user_id)],
+) -> list[MessageResponse]:
+    # What the user and Finzi said, oldest first; tool steps are left out
+    return service.list_messages(user_id, conversation_id)

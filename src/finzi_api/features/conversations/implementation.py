@@ -131,6 +131,8 @@ class PostgresConversationRepository(IConversationRepository):
             raise AppError("Failed to read messages") from exc
         return [
             StoredMessage(
+                id=row.id,
+                created_at=row.created_at,
                 role=row.role,  # type: ignore[arg-type]
                 content=row.content,
                 tool_call_id=row.tool_call_id,
