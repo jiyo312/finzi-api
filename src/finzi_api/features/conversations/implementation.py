@@ -1,7 +1,10 @@
+import asyncio
 import io
 import logging
 import uuid
 from collections.abc import Callable
+
+import uuid
 
 from langchain.agents import create_agent
 from langchain.messages import AnyMessage
@@ -12,6 +15,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from finzi_api.core.errors import AppError, BadGatewayError, ConflictError
+from finzi_api.infrastructure.email.GmailClient import GmailClient
 from finzi_api.infrastructure.llm.OpenAIClient import OpenAIClient
 from finzi_api.infrastructure.storage.S3Client import S3Client
 
@@ -20,6 +24,7 @@ from .interfaces import (
     IAgent,
     IConversationFileStore,
     IConversationRepository,
+    IEmailSender,
     IPdfRenderer,
 )
 from .models import Conversation, Message
@@ -243,3 +248,16 @@ class S3ConversationFileStore(IConversationFileStore):
 
     def delete_all(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
         self._get_client().delete_prefix(self._prefix(user_id, conversation_id))
+
+
+class GmailEmailSender(IEmailSender):
+    """Sends email from the Gmail account set in GMAIL_ADDRESS."""
+
+    def __init__(self, get_client: Callable[[], GmailClient]):
+        # Looked up when used, so the API still starts without Gmail settings
+        self._get_client = get_client
+
+    def send(self, recipient: str, subject: str, body: str) -> None:
+        # The agent runs in a worker thread with no event loop of its own, so the async
+        # client can run to completion here
+        asyncio.run(self._get_client().send(recipient, subject, body))

@@ -1,4 +1,5 @@
 import uuid
+import uuid
 from abc import ABC, abstractmethod
 
 from langchain.messages import AnyMessage
@@ -40,6 +41,19 @@ class IPdfRenderer(ABC):
 
         Raises:
             AppError: If the PDF could not be made.
+        """
+
+
+class IEmailSender(ABC):
+    """Contract for sending a plain text email from the app's own address."""
+
+    @abstractmethod
+    def send(self, recipient: str, subject: str, body: str) -> None:
+        """Send one email.
+
+        Raises:
+            ServiceUnavailableError: If email isn't set up on this server.
+            BadGatewayError: If the mail server refused or could not be reached.
         """
 
 

@@ -27,6 +27,13 @@ class Settings:
     openai_ocr_model: str
     # Model behind the Ask Finzi chat agent in /conversations/{id}/messages
     openai_chat_model: str
+    # The Gmail account the send_email tool sends from, with an app password (not the
+    # account password). Leave empty to turn the tool off.
+    gmail_address: str
+    gmail_app_password: str = field(repr=False)  # keep the password out of logs
+    # The public https address of this API, used to make download links that work in an
+    # email, for example https://api.finzi.example
+    public_api_url: str
     # Enables the destructive DELETE /receipts/all endpoint; keep off outside testing
     allow_data_reset: bool = False
 
@@ -51,6 +58,9 @@ def get_settings() -> Settings:
         openai_model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
         openai_ocr_model=os.environ.get("OPENAI_OCR_MODEL", "gpt-6-luna"),
         openai_chat_model=os.environ.get("OPENAI_CHAT_MODEL", "gpt-6.1-sol"),
+        gmail_address=os.environ.get("GMAIL_ADDRESS", ""),
+        gmail_app_password=os.environ.get("GMAIL_APP_PASSWORD", ""),
+        public_api_url=os.environ.get("PUBLIC_API_URL", "").rstrip("/"),
         allow_data_reset=os.environ.get("ALLOW_DATA_RESET", "").lower()
         in ("1", "true"),
     )

@@ -16,6 +16,7 @@ dependencies = [
     "httpx>=0.29.0",
     "itsdangerous>=2.2.0",
     "weasyprint>=70.0",
+    "aiosmtplib>=5.1.3",
 ]
 
 [build-system]
