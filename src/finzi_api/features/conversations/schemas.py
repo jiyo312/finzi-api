@@ -66,6 +66,23 @@ class ChatResponse(BaseModel):
         description="A visual that shows the answer's numbers, or null when plain text "
         "is enough"
     )
+    link: str | None = Field(
+        description="The download_url returned by create_pdf, when this answer gives "
+        "the user a file; otherwise null. Copy it exactly."
+    )
+    link_label: str | None = Field(
+        description="Short text for the link, such as the file name; null when link is "
+        "null"
+    )
+
+
+class SavedChatResponse(ChatResponse):
+    """A ChatResponse as read back from the table. Answers saved before links existed
+    have no link fields, so they default to None here; the model's own output (the
+    parent class) still requires every field."""
+
+    link: str | None = None
+    link_label: str | None = None
 
 
 class CurrentDateTime(BaseModel):
@@ -136,4 +153,7 @@ class MessageResponse(BaseModel):
     content: str
     # The table or chart of an ai message, if it had one
     visual: TableBlock | PieChartBlock | BarChartBlock | None = None
+    # A file the answer links to, with the text to show for it
+    link: str | None = None
+    link_label: str | None = None
     created_at: datetime

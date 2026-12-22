@@ -32,6 +32,7 @@ from .schemas import (
     CreatedFile,
     CurrentDateTime,
     MessageResponse,
+    SavedChatResponse,
     StoredMessage,
 )
 
@@ -55,6 +56,9 @@ the numbers easier to understand, and set visual to null otherwise:
 Take every number in a visual from the tool results, never estimate one. Never put
 amounts in different currencies in one visual: show the main currency and describe
 the others in answer. The answer must make sense without the visual.
+When create_pdf made a file for the user, set link to its download_url, exactly as
+returned, and link_label to a short label such as the file name. Otherwise set both
+to null.
 """
 
 # The longest HTML the create_pdf tool accepts, in characters
@@ -77,6 +81,17 @@ CURRENCY_NOTE = (
     "The result has one entry per currency. Amounts in different currencies are "
     "separate and must not be added together."
 )
+
+
+def _only_own_file_link(
+    response: ChatResponse, conversation_id: uuid.UUID
+) -> ChatResponse:
+    # The link is text the model wrote, so keep it only if it points at this
+    # conversation's file download; anything else could send the user to another site
+    prefix = f"/api/v1/conversations/{conversation_id}/file?filename="
+    if response.link and response.link.startswith(prefix):
+        return response
+    return response.model_copy(update={"link": None, "link_label": None})
 
 
 def _to_langchain(message: StoredMessage) -> AnyMessage:
@@ -182,6 +197,9 @@ class AgentService:
             [_to_langchain(message) for message in history],
             self._tools(user_id, conversation_id),
         )
+
+        # The model may only link to a file of this conversation, never anywhere else
+        answer.response = _only_own_file_link(answer.response, conversation_id)
 
         # 5. Save what the agent added, in order: the AI messages that asked for tools,
         # the tool results, and the final AI message. The final one holds the whole
@@ -400,11 +418,12 @@ class ConversationService:
             if stored.role == "tool" or not stored.content.strip():
                 continue
             # A saved ai message is a ChatResponse as JSON; show its text and visual
-            content, visual = stored.content, None
+            content, visual, link, link_label = stored.content, None, None, None
             if stored.role == "ai":
                 try:
-                    response = ChatResponse.model_validate_json(stored.content)
+                    response = SavedChatResponse.model_validate_json(stored.content)
                     content, visual = response.answer, response.visual
+                    link, link_label = response.link, response.link_label
                 except ValueError:
                     pass
             # id and created_at are always set on a message read from the table
@@ -415,6 +434,8 @@ class ConversationService:
                     role=stored.role,
                     content=content,
                     visual=visual,
+                    link=link,
+                    link_label=link_label,
                     created_at=stored.created_at,
                 )
             )
