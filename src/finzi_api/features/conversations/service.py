@@ -2,12 +2,13 @@ import logging
 import uuid
 from datetime import datetime
 from typing import Annotated
+from urllib.parse import quote
 
 from langchain.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langchain.tools import BaseTool, tool
 from pydantic import Field
 
-from finzi_api.core.errors import NotFoundError
+from finzi_api.core.errors import BadRequestError, NotFoundError
 from finzi_api.features.analytics.schemas import (
     ExpenseBreakdown,
     FinancialSummary,
@@ -16,12 +17,19 @@ from finzi_api.features.analytics.schemas import (
 )
 from finzi_api.features.analytics.service import AnalyticsService
 
-from .interfaces import IAgent, IConversationRepository
+from .files import MAX_FILENAME_LENGTH, is_valid_filename, normalize_filename
+from .interfaces import (
+    IAgent,
+    IConversationFileStore,
+    IConversationRepository,
+    IPdfRenderer,
+)
 from .schemas import (
     ChatResponse,
     ConversationCreate,
     ConversationResponse,
     ConversationUpdate,
+    CreatedFile,
     CurrentDateTime,
     MessageResponse,
     StoredMessage,
@@ -32,6 +40,8 @@ logger = logging.getLogger(__name__)
 SYSTEM_PROMPT = """
 You are a helpful financial assistant. 
 Assume this current year when the user doesn't explicitly state the year
+To give the user a document such as a report, call create_pdf, then tell them the
+file name
 Call get_current_datetime for the current date, or to resolve "this month", "last
 month" or "today"
 
@@ -46,6 +56,9 @@ Take every number in a visual from the tool results, never estimate one. Never p
 amounts in different currencies in one visual: show the main currency and describe
 the others in answer. The answer must make sense without the visual.
 """
+
+# The longest HTML the create_pdf tool accepts, in characters
+MAX_HTML_LENGTH = 200_000
 
 # The shape of every month argument. The pattern is part of each tool's argument schema,
 # so a month that doesn't match is sent back to the model as a validation error and it
@@ -114,10 +127,14 @@ class AgentService:
         agent: IAgent,
         analytics: AnalyticsService,
         conversation_repository: IConversationRepository,
+        pdf_renderer: IPdfRenderer,
+        file_store: IConversationFileStore,
     ):
         self._agent = agent
         self._analytics = analytics
         self._conversation_repository = conversation_repository
+        self._pdf_renderer = pdf_renderer
+        self._file_store = file_store
 
     def chat(
         self, user_id: uuid.UUID, conversation_id: uuid.UUID, content: str
@@ -163,7 +180,7 @@ class AgentService:
         answer = self._agent.ask(
             SYSTEM_PROMPT,
             [_to_langchain(message) for message in history],
-            self._tools(user_id),
+            self._tools(user_id, conversation_id),
         )
 
         # 5. Save what the agent added, in order: the AI messages that asked for tools,
@@ -177,11 +194,14 @@ class AgentService:
         # 6. Return the response
         return answer.response
 
-    def _tools(self, user_id: uuid.UUID) -> list[BaseTool]:
-        # The tools are built per call so they capture user_id from the session. The
+    def _tools(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> list[BaseTool]:
+        # The tools are built per call so they capture user_id from the session, and
+        # conversation_id, which chat() has already checked belongs to that user. The
         # model only chooses each tool's arguments, so it can never read another user's
-        # data. Each tool only calls its analytics method.
+        # data or write to another user's folder.
         analytics = self._analytics
+        pdf_renderer = self._pdf_renderer
+        file_store = self._file_store
 
         @tool(
             description=(
@@ -255,7 +275,44 @@ class AgentService:
                 iso=now.isoformat(timespec="seconds"),
             )
 
+        @tool(
+            description=(
+                "Creates a PDF document from HTML and saves it in this conversation, for "
+                "reports or summaries the user asks to keep or download. html must be a "
+                "complete, self-contained HTML document with its CSS in a <style> tag. "
+                "Images, fonts and links to other pages are not loaded. Take every "
+                "number from the tool results. Tell the user the filename; the file is "
+                "then available to download."
+            )
+        )
+        def create_pdf(
+            filename: Annotated[
+                str,
+                Field(
+                    min_length=1,
+                    max_length=MAX_FILENAME_LENGTH,
+                    description='The file name, for example "spending-report-2026-11.pdf"',
+                ),
+            ],
+            html: Annotated[
+                str,
+                Field(
+                    min_length=1,
+                    max_length=MAX_HTML_LENGTH,
+                    description="The complete HTML document",
+                ),
+            ],
+        ) -> CreatedFile:
+            name = normalize_filename(filename)
+            file_store.save(user_id, conversation_id, name, pdf_renderer.render(html))
+            return CreatedFile(
+                filename=name,
+                download_url=f"/api/v1/conversations/{conversation_id}/file"
+                f"?filename={quote(name)}",
+            )
+
         return [
+            create_pdf,
             get_current_datetime,
             get_financial_summary,
             get_monthly_expenses,
@@ -265,8 +322,13 @@ class AgentService:
 
 
 class ConversationService:
-    def __init__(self, conversation_repository: IConversationRepository):
+    def __init__(
+        self,
+        conversation_repository: IConversationRepository,
+        file_store: IConversationFileStore,
+    ):
         self._conversation_repository = conversation_repository
+        self._file_store = file_store
 
     def create(
         self, user_id: uuid.UUID, data: ConversationCreate
@@ -292,6 +354,31 @@ class ConversationService:
         """Raises NotFoundError if the conversation doesn't exist or isn't the user's."""
         if not self._conversation_repository.delete(user_id, conversation_id):
             raise NotFoundError("Conversation not found")
+        # The conversation is already gone, so a failure here only leaves files behind
+        try:
+            self._file_store.delete_all(user_id, conversation_id)
+        except Exception:
+            logger.exception(
+                "Could not delete the files of conversation %s", conversation_id
+            )
+
+    def get_file(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, filename: str
+    ) -> bytes:
+        """Read a file of the user's conversation.
+
+        Raises:
+            BadRequestError: If the file name isn't valid.
+            NotFoundError: If the conversation isn't the user's, or has no such file.
+        """
+        if not is_valid_filename(filename):
+            raise BadRequestError("Invalid file name")
+        if not self._conversation_repository.belongs_to(user_id, conversation_id):
+            raise NotFoundError("Conversation not found")
+        data = self._file_store.read(user_id, conversation_id, filename)
+        if data is None:
+            raise NotFoundError("File not found")
+        return data
 
     def list_messages(
         self, user_id: uuid.UUID, conversation_id: uuid.UUID

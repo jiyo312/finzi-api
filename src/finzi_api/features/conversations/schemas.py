@@ -79,6 +79,15 @@ class CurrentDateTime(BaseModel):
     iso: str = Field(description="The full date, time and UTC offset in ISO 8601")
 
 
+class CreatedFile(BaseModel):
+    """The file made by the create_pdf tool."""
+
+    filename: str = Field(description="The name the file was saved under")
+    download_url: str = Field(
+        description="The path the user downloads the file from, to give to them"
+    )
+
+
 class ConversationCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
 

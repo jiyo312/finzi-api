@@ -31,6 +31,53 @@ class IAgent(ABC):
         """
 
 
+class IPdfRenderer(ABC):
+    """Contract for turning HTML into a PDF."""
+
+    @abstractmethod
+    def render(self, html: str) -> bytes:
+        """Render an HTML document as PDF bytes. It never loads external resources.
+
+        Raises:
+            AppError: If the PDF could not be made.
+        """
+
+
+class IConversationFileStore(ABC):
+    """Contract for the files of a conversation. Callers pass the owner's user id, and the
+    store keeps each file under that user and conversation."""
+
+    @abstractmethod
+    def save(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, filename: str, data: bytes
+    ) -> None:
+        """Store a PDF, replacing one with the same name.
+
+        Raises:
+            ValueError: If the filename isn't a valid one (see files.py).
+            BadGatewayError: If the file could not be stored.
+        """
+
+    @abstractmethod
+    def read(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, filename: str
+    ) -> bytes | None:
+        """Read a file, or None if there is no file with this name.
+
+        Raises:
+            ValueError: If the filename isn't a valid one (see files.py).
+            BadGatewayError: If the file could not be read.
+        """
+
+    @abstractmethod
+    def delete_all(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
+        """Delete every file of the conversation.
+
+        Raises:
+            BadGatewayError: If the files could not be deleted.
+        """
+
+
 class IConversationRepository(ABC):
     """Contract for persisting conversations."""
 

@@ -77,4 +77,6 @@ app.include_router(transactions_router, prefix="/api/v1", dependencies=_require_
 app.include_router(categories_router, prefix="/api/v1", dependencies=_require_session)
 app.include_router(currencies_router, prefix="/api/v1", dependencies=_require_session)
 app.include_router(users_router, prefix="/api/v1", dependencies=_require_session)
-app.include_router(conversations_router, prefix="/api/v1", dependencies=_require_session)
+app.include_router(
+    conversations_router, prefix="/api/v1", dependencies=_require_session
+)

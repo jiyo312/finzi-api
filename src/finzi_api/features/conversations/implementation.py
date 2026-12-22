@@ -1,4 +1,7 @@
+import io
+import logging
 import uuid
+from collections.abc import Callable
 
 from langchain.agents import create_agent
 from langchain.messages import AnyMessage
@@ -10,10 +13,19 @@ from sqlalchemy.orm import Session
 
 from finzi_api.core.errors import AppError, BadGatewayError, ConflictError
 from finzi_api.infrastructure.llm.OpenAIClient import OpenAIClient
+from finzi_api.infrastructure.storage.S3Client import S3Client
 
-from .interfaces import IAgent, IConversationRepository
+from .files import is_valid_filename
+from .interfaces import (
+    IAgent,
+    IConversationFileStore,
+    IConversationRepository,
+    IPdfRenderer,
+)
 from .models import Conversation, Message
 from .schemas import AgentAnswer, ChatResponse, ConversationResponse, StoredMessage
+
+logger = logging.getLogger(__name__)
 
 
 class OpenAIAgent(IAgent):
@@ -178,3 +190,56 @@ class PostgresConversationRepository(IConversationRepository):
             )
             for row in rows
         ]
+
+
+class WeasyPrintRenderer(IPdfRenderer):
+    """Renders HTML to PDF with WeasyPrint."""
+
+    def render(self, html: str) -> bytes:
+        try:
+            # Imported here because WeasyPrint needs system libraries (Pango); without
+            # them only creating a PDF fails, not the whole API
+            from weasyprint import HTML, URLFetcher
+
+            # The HTML is written by the model. Only inline data: URLs may load, so it
+            # can't fetch web pages, internal addresses or files on this machine.
+            fetcher = URLFetcher(allowed_protocols=["data"])
+            return HTML(string=html, url_fetcher=fetcher).write_pdf()
+        except Exception as exc:  # WeasyPrint raises many error types
+            logger.exception("Could not render the PDF")
+            raise AppError("Failed to create PDF") from exc
+
+
+class S3ConversationFileStore(IConversationFileStore):
+    """Keeps conversation files in S3 under users/<user_id>/conversation/<id>/."""
+
+    def __init__(self, get_client: Callable[[], S3Client]):
+        # The client is looked up when used, so the API still starts without a bucket
+        self._get_client = get_client
+
+    @staticmethod
+    def _prefix(user_id: uuid.UUID, conversation_id: uuid.UUID) -> str:
+        return f"users/{user_id}/conversation/{conversation_id}/"
+
+    def _key(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, filename: str
+    ) -> str:
+        # Checked again here, so no caller can build a key that leaves the folder
+        if not is_valid_filename(filename):
+            raise ValueError(f"Invalid file name: {filename!r}")
+        return self._prefix(user_id, conversation_id) + filename
+
+    def save(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, filename: str, data: bytes
+    ) -> None:
+        key = self._key(user_id, conversation_id, filename)
+        self._get_client().upload(key, io.BytesIO(data), "application/pdf")
+
+    def read(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, filename: str
+    ) -> bytes | None:
+        key = self._key(user_id, conversation_id, filename)
+        return self._get_client().download_if_exists(key)
+
+    def delete_all(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
+        self._get_client().delete_prefix(self._prefix(user_id, conversation_id))

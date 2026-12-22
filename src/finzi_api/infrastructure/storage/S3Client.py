@@ -40,6 +40,16 @@ class S3Client:
         except Exception as exc:  # boto3 raises many error types
             raise BadGatewayError("Failed to read file") from exc
 
+    def download_if_exists(self, key: str) -> bytes | None:
+        """Read an object, or return None if there is no object with this key."""
+        try:
+            response = self._client.get_object(Bucket=self._bucket, Key=key)
+            return response["Body"].read()
+        except self._client.exceptions.NoSuchKey:
+            return None
+        except Exception as exc:  # boto3 raises many error types
+            raise BadGatewayError("Failed to read file") from exc
+
     def delete_prefix(self, prefix: str) -> int:
         """Delete every object whose key starts with ``prefix``; return how many."""
         deleted = 0

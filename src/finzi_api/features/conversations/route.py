@@ -1,11 +1,12 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from finzi_api.core.authentication.dependencies import get_current_user_id
 
 from .dependencies import get_agent_service, get_conversation_service
+from .files import MAX_FILENAME_LENGTH
 from .schemas import (
     ChatRequest,
     ChatResponse,
@@ -87,3 +88,24 @@ def list_messages(
 ) -> list[MessageResponse]:
     # What the user and Finzi said, oldest first; tool steps are left out
     return service.list_messages(user_id, conversation_id)
+
+
+@router.get(
+    "/conversations/{conversation_id}/file",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+def download_file(
+    conversation_id: uuid.UUID,
+    filename: Annotated[str, Query(min_length=1, max_length=MAX_FILENAME_LENGTH)],
+    service: Annotated[ConversationService, Depends(get_conversation_service)],
+    user_id: Annotated[uuid.UUID, Depends(get_current_user_id)],
+) -> Response:
+    # A PDF made in the user's own conversation; 404 for anyone else's
+    data = service.get_file(user_id, conversation_id, filename)
+    # get_file checked the filename, so it is safe to put in a header
+    return Response(
+        content=data,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
