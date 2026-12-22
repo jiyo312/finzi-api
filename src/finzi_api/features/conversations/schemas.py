@@ -68,6 +68,17 @@ class ChatResponse(BaseModel):
     )
 
 
+class CurrentDateTime(BaseModel):
+    """The server's clock, as returned by the get_current_datetime tool."""
+
+    date: str = Field(description="Today's date as YYYY-MM-DD")
+    month: str = Field(description="The current month as YYYY-MM")
+    time: str = Field(description="The time as HH:MM:SS, 24-hour")
+    weekday: str = Field(description="The day of the week, for example Monday")
+    timezone: str = Field(description="The server's time zone, for example UTC+08:00")
+    iso: str = Field(description="The full date, time and UTC offset in ISO 8601")
+
+
 class ConversationCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
 

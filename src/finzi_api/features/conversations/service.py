@@ -1,5 +1,6 @@
 import logging
 import uuid
+from datetime import datetime
 from typing import Annotated
 
 from langchain.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
@@ -21,6 +22,7 @@ from .schemas import (
     ConversationCreate,
     ConversationResponse,
     ConversationUpdate,
+    CurrentDateTime,
     MessageResponse,
     StoredMessage,
 )
@@ -30,6 +32,8 @@ logger = logging.getLogger(__name__)
 SYSTEM_PROMPT = """
 You are a helpful financial assistant. 
 Assume this current year when the user doesn't explicitly state the year
+Call get_current_datetime for the current date, or to resolve "this month", "last
+month" or "today"
 
 Always put the full answer in plain text in answer. Add a visual only when it makes
 the numbers easier to understand, and set visual to null otherwise:
@@ -231,7 +235,28 @@ class AgentService:
         ) -> SpendingComparison:
             return analytics.compare_monthly_spending(user_id, from_month, to_month)
 
+        @tool(
+            description=(
+                "Returns the server's current date, month, time, weekday and time "
+                "zone. Use it whenever the answer depends on today's date, such as "
+                "'this month', 'last month', 'this year' or 'today', to work out the "
+                "month to pass to the other tools."
+            )
+        )
+        def get_current_datetime() -> CurrentDateTime:
+            now = datetime.now().astimezone()
+            offset = now.strftime("%z")
+            return CurrentDateTime(
+                date=now.strftime("%Y-%m-%d"),
+                month=now.strftime("%Y-%m"),
+                time=now.strftime("%H:%M:%S"),
+                weekday=now.strftime("%A"),
+                timezone=f"UTC{offset[:3]}:{offset[3:]}",
+                iso=now.isoformat(timespec="seconds"),
+            )
+
         return [
+            get_current_datetime,
             get_financial_summary,
             get_monthly_expenses,
             get_expenses_by_category,
