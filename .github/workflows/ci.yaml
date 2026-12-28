@@ -1,0 +1,81 @@
+name: Finzi CI
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are stored in this environment
+    environment: develop
+
+    steps:
+      - name: Checkout finzi-api
+        uses: actions/checkout@v6
+        with:
+          repository: jiyo312/finzi-api
+          path: api
+
+      - name: Checkout finzi-infrastructure
+        uses: actions/checkout@v6
+        with:
+          repository: jiyo312/finzi-infrastructure
+          path: infra
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: ./api
+          file: ./infra/docker/api.Dockerfile
+          target: prod
+          push: true
+          tags: |
+            jiyo312/finzi-api:latest
+            jiyo312/finzi-api:${{ github.run_number }}
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.SECRET_ID }}
+          aws-secret-access-key: ${{ secrets.SECRET_KEY }}
+          aws-region: ap-southeast-1 # Change to your target AWS region
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.3"
+          # The wrapper changes how output and exit codes are exposed; the plan step below reads the plain exit code
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        working-directory: ./infra/environment/dev/terraform
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        working-directory: ./infra/environment/dev/terraform
+        run: terraform validate
+
+      # Compares the code with the real state in S3. Exit code 0 means nothing to change,
+      # 2 means there are changes (saved in tfplan), 1 means an error.
+      - name: Terraform Plan
+        id: plan
+        working-directory: ./infra/environment/dev/terraform
+        run: |
+          set +e
+          terraform plan -input=false -detailed-exitcode -out=tfplan
+          code=$?
+          set -e
+          echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -eq 1 ]; then exit 1; fi
+
+      - name: Terraform Apply
+        if: steps.plan.outputs.exitcode == '2'
+        working-directory: ./infra/environment/dev/terraform
+        run: terraform apply -input=false tfplan
