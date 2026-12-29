@@ -11,7 +11,7 @@ Layout in AWS for ENVIRONMENT=PROD:
 
 - Parameter Store: one parameter per setting, ``/finzi/prod/S3_BUCKET``. The setting name is
   the last part of the parameter name. Both String and SecureString parameters are read.
-- Secrets Manager: one secret named ``/finzi/prod/secrets`` that holds a JSON object of
+- Secrets Manager: one secret named ``finzi/prod/secrets`` that holds a JSON object of
   setting names to values, ``{"OPENAI_API_KEY": "...", "POSTGRES_PASSWORD": "..."}``.
 
 A variable that is already set in the real environment is never replaced, so it can still
@@ -85,11 +85,11 @@ def load_environment() -> None:
     name = environment.lower()
     try:
         values = _fetch_parameters(f"/finzi/{name}/")
-        values.update(_fetch_secrets(f"/finzi/{name}/secrets"))
+        values.update(_fetch_secrets(f"finzi/{name}/secrets"))
     except Exception as exc:  # boto3 raises many error types
         raise RuntimeError(
             f"Could not load settings for ENVIRONMENT={environment} from AWS "
-            f"Parameter Store (/finzi/{name}/) and Secrets Manager (/finzi/{name}/secrets): "
+            f"Parameter Store (/finzi/{name}/) and Secrets Manager (finzi/{name}/secrets): "
             f"{type(exc).__name__}: {exc}"
         ) from exc
     for key, value in values.items():
