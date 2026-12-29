@@ -1,13 +1,9 @@
 import os
 from dataclasses import dataclass, field
 from functools import lru_cache
-from pathlib import Path
 
-from dotenv import load_dotenv
-
-# Load the project-root .env (two folders above the package: src/ -> root).
-# Variables already set in the real environment take precedence over the file.
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+# The environment is filled when the finzi_api package is imported (see environment.py):
+# from the process environment and .env when ENVIRONMENT is LOCAL, from AWS otherwise.
 
 
 @dataclass(frozen=True)
