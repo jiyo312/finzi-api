@@ -19,6 +19,10 @@ class S3Client:
         self._bucket = bucket
         self._client = boto3.client("s3", region_name=region, endpoint_url=endpoint_url)
 
+    def check(self) -> None:
+        """Raise if the bucket can't be reached with the current credentials."""
+        self._client.head_bucket(Bucket=self._bucket)
+
     def upload(self, key: str, fileobj: BinaryIO, content_type: str) -> None:
         try:
             self._client.upload_fileobj(

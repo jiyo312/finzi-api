@@ -22,6 +22,19 @@ class GmailClient:
         self._address = address
         self._app_password = app_password
 
+    async def check(self) -> None:
+        """Connect and sign in to Gmail without sending anything; raise on failure."""
+        smtp = aiosmtplib.SMTP(
+            hostname=SMTP_HOST,
+            port=SMTP_PORT,
+            username=self._address,
+            password=self._app_password,
+            start_tls=True,
+            timeout=TIMEOUT,
+        )
+        async with smtp:
+            await smtp.noop()
+
     async def send(self, recipient: str, subject: str, body: str) -> None:
         """Send one email from the Gmail account.
 

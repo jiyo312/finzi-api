@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from functools import lru_cache
 
-from sqlalchemy import URL, Engine, create_engine
+from sqlalchemy import URL, Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from finzi_api.config import get_settings
@@ -15,6 +15,11 @@ class PostgresClient:
         # pool_pre_ping drops dead connections, for example after a database restart
         self._engine: Engine = create_engine(url, pool_pre_ping=True)
         self._session_factory = sessionmaker(bind=self._engine, expire_on_commit=False)
+
+    def check(self) -> None:
+        """Raise if the database can't be reached or won't run a query."""
+        with self._engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
 
     def get_session(self) -> Iterator[Session]:
         """Yield one database session per request and close it afterwards."""
